@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs & OS
+*.log
+.DS_Store
+.idea/
+
+# Local PostgreSQL volume data if mounted locally
+pgdata/

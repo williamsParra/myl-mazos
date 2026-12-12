@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: myl-deckbuilder-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-myl_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-myl_password}
+      POSTGRES_DB: ${POSTGRES_DB:-myl_deckbuilder}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - myl_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-myl_user} -d ${POSTGRES_DB:-myl_deckbuilder}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  myl_pg_data:
