@@ -124,25 +124,33 @@ export async function saveDeck(input: {
       deckId = inserted.rows[0]!.id;
     }
 
-    // Agrega cantidades repetidas por si el cliente envía el mismo cardId dos veces
+    // Agrega cantidades repetidas y ordena por cardId para evitar deadlocks en PUT concurrentes
     const merged = new Map<number, number>();
     for (const item of input.cards) {
       if (item.quantity <= 0) continue;
       merged.set(item.cardId, (merged.get(item.cardId) ?? 0) + item.quantity);
     }
 
-    for (const [cardId, quantity] of merged.entries()) {
+    const sortedEntries = [...merged.entries()].sort((a, b) => a[0] - b[0]);
+    if (sortedEntries.length > 0) {
+      const cardIds = sortedEntries.map(([id]) => id);
+      const quantities = sortedEntries.map(([, qty]) => qty);
       await client.query(
         `INSERT INTO deck_cards (deck_id, card_id, quantity)
-         VALUES ($1, $2, $3)`,
-        [deckId, cardId, quantity],
+         SELECT $1::uuid, u.card_id, u.quantity
+         FROM unnest($2::int[], $3::int[]) AS u(card_id, quantity)`,
+        [deckId, cardIds, quantities],
       );
     }
 
     await client.query("COMMIT");
     return await getDeckById(deckId);
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // preservar error original
+    }
     throw err;
   } finally {
     client.release();

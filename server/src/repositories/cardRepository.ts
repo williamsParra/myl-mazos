@@ -264,6 +264,32 @@ export async function getCardsByIds(ids: number[]): Promise<Map<number, CardDTO>
   return map;
 }
 
+export async function findCardsByNormalizedNames(
+  normalizedNames: string[],
+): Promise<Map<string, CardDTO[]>> {
+  const uniqueNames = [...new Set(normalizedNames)];
+  const map = new Map<string, CardDTO[]>();
+  if (uniqueNames.length === 0) return map;
+
+  const res = await pool.query<CardRow>(
+    `${CARD_SELECT_SQL}
+     WHERE c.normalized_name = ANY($1::text[])
+     ORDER BY e.id ASC, c.id ASC`,
+    [uniqueNames],
+  );
+
+  for (const row of res.rows) {
+    const card = mapCardRow(row);
+    const list = map.get(card.normalizedName);
+    if (list) {
+      list.push(card);
+    } else {
+      map.set(card.normalizedName, [card]);
+    }
+  }
+  return map;
+}
+
 export async function findCardByNormalizedName(
   normalizedName: string,
   editionSlug?: string,

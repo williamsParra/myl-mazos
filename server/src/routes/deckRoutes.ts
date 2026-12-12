@@ -4,7 +4,10 @@ import { normalizeCardName } from "../domain/cardClassifier.js";
 import { calculateDeckStats } from "../domain/deckStats.js";
 import { exportDeckToText, parseDeckText } from "../domain/deckTextCodec.js";
 import { validatePrimerBloqueDeck } from "../domain/deckValidator.js";
-import { findCardByNormalizedName, getCardsByIds } from "../repositories/cardRepository.js";
+import {
+  findCardsByNormalizedNames,
+  getCardsByIds,
+} from "../repositories/cardRepository.js";
 import {
   deleteDeckById,
   getDeckById,
@@ -44,7 +47,7 @@ const importTextSchema = z.object({
 
 async function resolveCardEntries(
   items: Array<{ cardId: number; quantity: number }>,
-): Promise<{ entries: DeckCardEntry[]; missingIds: number[] }> {
+): Promise<{ entries: DeckCardEntry[]; missingIds: number[]; overflowCardIds: number[] }> {
   const merged = new Map<number, number>();
   for (const item of items) {
     merged.set(item.cardId, (merged.get(item.cardId) ?? 0) + item.quantity);
@@ -54,8 +57,12 @@ async function resolveCardEntries(
   const cardMap = await getCardsByIds(ids);
   const entries: DeckCardEntry[] = [];
   const missingIds: number[] = [];
+  const overflowCardIds: number[] = [];
 
   for (const [cardId, quantity] of merged.entries()) {
+    if (quantity > 50) {
+      overflowCardIds.push(cardId);
+    }
     const card = cardMap.get(cardId);
     if (!card) {
       missingIds.push(cardId);
@@ -64,7 +71,7 @@ async function resolveCardEntries(
     }
   }
 
-  return { entries, missingIds };
+  return { entries, missingIds, overflowCardIds };
 }
 
 function enrichDeckRecord(record: StoredDeckRecord): DeckDetailDTO {
@@ -124,7 +131,13 @@ deckRouter.post("/decks/export-text", async (req, res, next) => {
       res.status(400).json({ error: "Payload inválido para exportar", details: parsed.error.flatten() });
       return;
     }
-    const { entries } = await resolveCardEntries(parsed.data.cards);
+    const { entries, missingIds } = await resolveCardEntries(parsed.data.cards);
+    if (missingIds.length > 0) {
+      res.status(400).json({
+        error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,
+      });
+      return;
+    }
     const text = exportDeckToText(parsed.data.name, entries);
     res.json({ text });
   } catch (err) {
@@ -144,9 +157,17 @@ deckRouter.post("/decks/import-text", async (req, res, next) => {
     const matchedById = new Map<number, DeckCardEntry>();
     const unmatched = [...decoded.errors];
 
+    const normalizedNames = decoded.entries.map((line) => normalizeCardName(line.cardName));
+    const candidatesByName = await findCardsByNormalizedNames(normalizedNames);
+
     for (const line of decoded.entries) {
       const normalized = normalizeCardName(line.cardName);
-      const card = await findCardByNormalizedName(normalized, line.editionSlug);
+      const candidates = candidatesByName.get(normalized) ?? [];
+      const card =
+        (line.editionSlug
+          ? candidates.find((c) => c.editionSlug === line.editionSlug)
+          : undefined) ?? candidates[0];
+
       if (!card) {
         unmatched.push({
           lineNumber: line.lineNumber,
@@ -158,9 +179,9 @@ deckRouter.post("/decks/import-text", async (req, res, next) => {
 
       const existing = matchedById.get(card.id);
       if (existing) {
-        existing.quantity += line.quantity;
+        existing.quantity = Math.min(50, existing.quantity + line.quantity);
       } else {
-        matchedById.set(card.id, { card, quantity: line.quantity });
+        matchedById.set(card.id, { card, quantity: Math.min(50, line.quantity) });
       }
     }
 
@@ -201,7 +222,13 @@ deckRouter.post("/decks", async (req, res, next) => {
       return;
     }
 
-    const { missingIds } = await resolveCardEntries(parsed.data.cards);
+    const { missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
     if (missingIds.length > 0) {
       res.status(400).json({
         error: `Cartas inexistentes en la base local: ${missingIds.join(", ")}`,
@@ -235,7 +262,13 @@ deckRouter.put("/decks/:id", async (req, res, next) => {
       return;
     }
 
-    const { missingIds } = await resolveCardEntries(parsed.data.cards);
+    const { missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
     if (missingIds.length > 0) {
       res.status(400).json({
         error: `Cartas inexistentes en la base local: ${missingIds.join(", ")}`,

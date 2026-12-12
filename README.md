@@ -1,6 +1,6 @@
 # MyL Deckbuilder — Primer Bloque (Espada Sagrada)
 
-Aplicación web para construir, validar y analizar mazos de **Mitos y Leyendas (Primer Bloque)** enfocada en **Espada Sagrada** y sus extensiones (`espada-sagrada`, `cruzadas`, `espada_sagrada_aniversario`, `relatos_espada_sagrada_aniversario`).
+Aplicación web para construir, validar y analizar mazos de **Mitos y Leyendas (Primer Bloque)** enfocada en **Espada Sagrada** y sus extensiones (`espada-sagrada`, `cruzadas`, `espada_sagrada_aniversario`, `extensiones_pb_2023`).
 
 ## Arquitectura
 
