@@ -39,7 +39,7 @@ export function DeckStatsPanel({ stats }: DeckStatsPanelProps) {
           <div className="mt-0.5 text-lg font-bold tabular-nums text-rose-300">
             {stats.averageAllyDamage.toFixed(2)}
           </div>
-          <div className="text-[10px] text-slate-500">{stats.uniqueCards} únicas</div>
+          <div className="text-[10px] text-slate-500">{stats.uniqueCards} distintas</div>
         </div>
       </div>
 

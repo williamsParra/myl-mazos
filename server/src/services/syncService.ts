@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { KIT_RACIAL_2026_CARDS } from "../data/kitRacial2026.js";
+import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
 import { pool } from "../db/pool.js";
 import {
   classifyPrimerBloqueCard,
@@ -18,9 +18,9 @@ import {
   UNIQUE_MAX_COPIES,
   UNLIMITED_MAX_COPIES,
 } from "../domain/cardClassifier.js";
-import type { BanStatus } from "../types/domain.js";
+import type { BanStatus, PrimerBloqueEditionSlug } from "../types/domain.js";
 import {
-  fetchOfficialEspadaSagradaBanlist,
+  fetchOfficialPrimerBloqueBanlist,
   normalizeBanlistKey,
   type OfficialBanlistSnapshot,
 } from "./banlistService.js";
@@ -31,30 +31,48 @@ const SNAPSHOTS_DIR = path.resolve(__dirname, "../../data/snapshots");
 
 export const REIKO_CARDS_JS_URL = "https://reikodeckbuilder.netlify.app/cards.js";
 export const LPB4_EDITION_SLUG = "lpb_4.0";
-const MAX_REMOTE_PAYLOAD_BYTES = 5 * 1024 * 1024;
+export const ELMETA_API_BASE = "https://api-deck-myl.onrender.com/cartas";
+export const ELMETA_IMAGE_BASE = "https://elmeta.cl/images";
+const MAX_REMOTE_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
-// Usar ID oficial de LPB 4.0 (126) para compatibilidad con bases previas sincronizadas desde api.myl.cl
-const CANONICAL_EDITIONS = [
+// Los 4 bloques oficiales de Primer Bloque (cada carta se asigna a su bloque principal
+// para habilitar filtros limpios y validación exacta de Racial Edición TAR/DAR)
+export const CANONICAL_EDITIONS = [
   {
     id: 19,
-    slug: "espada-sagrada",
-    title: "Espada Sagrada (Bloque & Reworks)",
+    slug: "espada-sagrada" as const,
+    title: "Espada Sagrada",
     imageUrl: "https://api.myl.cl/static/espada_sagrada.png",
     releaseDate: "2003-02-01",
+    elmetaParam: "edition1",
+    reikoLabel: "Espada Sagrada",
   },
   {
-    id: 126,
-    slug: "lpb_4.0",
-    title: "Leyendas PB 4.0 / Kit Batalla Draco",
-    imageUrl: null,
-    releaseDate: "2025-10-01",
+    id: 20,
+    slug: "helenica" as const,
+    title: "Helénica",
+    imageUrl: "https://api.myl.cl/static/helenica.png",
+    releaseDate: "2003-08-01",
+    elmetaParam: "edition2",
+    reikoLabel: "Helénica",
   },
   {
-    id: 450,
-    slug: "crpb-2026",
-    title: "Colección Racial Dragón 2026 (CRPB26)",
-    imageUrl: null,
-    releaseDate: "2026-11-12",
+    id: 21,
+    slug: "hijos-de-daana" as const,
+    title: "Hijos de Daana",
+    imageUrl: "https://api.myl.cl/static/hijos_de_daana.png",
+    releaseDate: "2004-02-01",
+    elmetaParam: "edition3",
+    reikoLabel: "Hijos de Daana",
+  },
+  {
+    id: 22,
+    slug: "dominios-de-ra" as const,
+    title: "Dominios de Ra",
+    imageUrl: "https://api.myl.cl/static/dominios_de_ra.png",
+    releaseDate: "2004-08-01",
+    elmetaParam: "edition4",
+    reikoLabel: "Dominios de Ra",
   },
 ] as const;
 
@@ -66,11 +84,25 @@ const CANONICAL_TYPES = [
   { id: 5, slug: "oro", name: "Oro" },
 ] as const;
 
+// IDs alineados con api.myl.cl para las 12 razas oficiales de Primer Bloque
 const CANONICAL_RACES = [
-  { id: 0, slug: "noraza", name: "Sin Raza" },
-  { id: 1, slug: "caballero", name: "Caballero" },
-  { id: 6, slug: "faerie", name: "Faerie" },
-  { id: 11, slug: "dragon", name: "Dragón" },
+  { id: 0, slug: "noraza" as const, name: "Sin Raza", editionSlug: null },
+  // Espada Sagrada
+  { id: 1, slug: "caballero" as const, name: "Caballero", editionSlug: "espada-sagrada" as const },
+  { id: 6, slug: "faerie" as const, name: "Faerie", editionSlug: "espada-sagrada" as const },
+  { id: 11, slug: "dragon" as const, name: "Dragón", editionSlug: "espada-sagrada" as const },
+  // Helénica
+  { id: 12, slug: "heroe" as const, name: "Héroe", editionSlug: "helenica" as const },
+  { id: 14, slug: "olimpico" as const, name: "Olímpico", editionSlug: "helenica" as const },
+  { id: 15, slug: "titan" as const, name: "Titán", editionSlug: "helenica" as const },
+  // Hijos de Daana
+  { id: 8, slug: "sombra" as const, name: "Sombra", editionSlug: "hijos-de-daana" as const },
+  { id: 17, slug: "defensor" as const, name: "Defensor", editionSlug: "hijos-de-daana" as const },
+  { id: 18, slug: "desafiante" as const, name: "Desafiante", editionSlug: "hijos-de-daana" as const },
+  // Dominios de Ra
+  { id: 3, slug: "eterno" as const, name: "Eterno", editionSlug: "dominios-de-ra" as const },
+  { id: 10, slug: "sacerdote" as const, name: "Sacerdote", editionSlug: "dominios-de-ra" as const },
+  { id: 16, slug: "faraon" as const, name: "Faraón", editionSlug: "dominios-de-ra" as const },
 ] as const;
 
 const CANONICAL_RARITIES = [
@@ -86,8 +118,139 @@ const CANONICAL_RARITIES = [
 
 const TYPE_BY_SLUG = new Map<string, number>(CANONICAL_TYPES.map((t) => [t.slug, t.id]));
 const RACE_BY_SLUG = new Map<string, number>(CANONICAL_RACES.map((r) => [r.slug, r.id]));
+const RACE_TO_EDITION = new Map<string, PrimerBloqueEditionSlug>(
+  CANONICAL_RACES.filter((r) => r.editionSlug !== null).map((r) => [r.slug, r.editionSlug!]),
+);
 const RARITY_BY_SLUG = new Map<string, number>(CANONICAL_RARITIES.map((r) => [r.slug, r.id]));
 const EDITION_BY_SLUG = new Map<string, number>(CANONICAL_EDITIONS.map((e) => [e.slug, e.id]));
+const REIKO_LABEL_TO_EDITION = new Map<string, PrimerBloqueEditionSlug>(
+  CANONICAL_EDITIONS.map((e) => [e.reikoLabel, e.slug]),
+);
+
+const LPB_RACE_MAP: Record<string, PrimerBloqueRaceSlug> = {
+  "1": "caballero",
+  "6": "faerie",
+  "11": "dragon",
+  "12": "heroe",
+  "14": "olimpico",
+  "15": "titan",
+  "8": "sombra",
+  "17": "defensor",
+  "18": "desafiante",
+  "3": "eterno",
+  "10": "sacerdote",
+  "16": "faraon",
+};
+
+const LPB_TYPE_MAP: Record<string, "aliado" | "talisman" | "arma" | "totem" | "oro"> = {
+  "1": "aliado",
+  "2": "talisman",
+  "3": "arma",
+  "4": "totem",
+  "5": "oro",
+};
+
+const LPB_RARITY_BY_ID: Record<string, string> = {
+  "0": "promo",
+  "1": "legendaria",
+  "2": "ultra-real",
+  "3": "mega-real",
+  "4": "real",
+  "5": "cortesano",
+  "6": "vasallo",
+  "7": "oro",
+};
+
+// Soportes nuevos de LPB 4.0 con habilidad completa mapeados a su bloque oficial PB
+const LPB4_SUPPORT_EDITION_BY_KEY: Record<string, PrimerBloqueEditionSlug> = {
+  // Espada Sagrada
+  "aura bendita": "espada-sagrada",
+  "espada encantada": "espada-sagrada",
+  "milano negro": "espada-sagrada",
+  sarras: "espada-sagrada",
+  // Helénica
+  "dones de gea": "helenica",
+  "casco espartano": "helenica",
+  "cuerno de la bestia": "helenica",
+  "energia siniestra": "helenica",
+  "toque de midas": "helenica",
+  "paso de las termopilas": "helenica",
+  // Hijos de Daana
+  "danza sidhe": "hijos-de-daana",
+  "cegar el mal": "hijos-de-daana",
+  "broche de tara": "hijos-de-daana",
+  orna: "hijos-de-daana",
+  "piedras de carnac": "hijos-de-daana",
+  // Dominios de Ra
+  sheut: "dominios-de-ra",
+  "purificar esencias": "dominios-de-ra",
+  "hacha solar": "dominios-de-ra",
+  "ave bennu": "dominios-de-ra",
+  ba: "dominios-de-ra",
+  aaru: "dominios-de-ra",
+};
+
+// Kits modernos 2024–2026 de ElMeta cuyas cartas nuevas complementan Reiko + LPB4
+const ELMETA_MODERN_KITS = new Set([
+  "toolkit-pb-2026",
+  "campana_toolkit",
+  "lootbox2025",
+  "lootbox-pb-2025",
+  "lootbox-pb-2026",
+  "lootbox-pb-2027",
+  "lootbox-pb-2028",
+  "lootbox-pb-2029",
+  "lootbox-pb-2024",
+  "colmillos_avalon",
+  "colmillos_inframundo",
+  "kit-de-batalla-de-ra",
+  "toolkit-pb-2025",
+  "25 aniversario",
+]);
+
+const ELMETA_EDITION_CODE_MAP: Record<string, PrimerBloqueEditionSlug> = {
+  es: "espada-sagrada",
+  he: "helenica",
+  hd: "hijos-de-daana",
+  ra: "dominios-de-ra",
+};
+
+const ELMETA_KIT_LABELS: Record<string, string> = {
+  "toolkit-pb-2026": "Toolkit Primer Bloque 2026",
+  campana_toolkit: "Campaña Toolkit PB 2026",
+  lootbox2025: "Lootbox Primer Bloque 2025",
+  "lootbox-pb-2025": "Lootbox Primer Bloque 2025",
+  "lootbox-pb-2026": "Lootbox Primer Bloque 2026",
+  "lootbox-pb-2027": "Lootbox Primer Bloque 2025/2026",
+  "lootbox-pb-2028": "Lootbox Primer Bloque 2025/2026",
+  "lootbox-pb-2029": "Lootbox Primer Bloque 2025/2026",
+  "lootbox-pb-2024": "Lootbox Primer Bloque 2024",
+  colmillos_avalon: "Colmillos de Avalón",
+  colmillos_inframundo: "Colmillos del Inframundo",
+  "kit-de-batalla-de-ra": "Kit de Batalla de Ra",
+  "toolkit-pb-2025": "Toolkit Primer Bloque 2025",
+  "25 aniversario": "25 Aniversario PB",
+  "leyendas_pb_3.0": "Leyendas PB 3.0",
+};
+
+const STRICT_COSMETIC_SUFFIX_REGEX = /\s+(?:bob|foil|ur|leg|toolkit)$/i;
+const CONDITIONAL_COSMETIC_SUFFIX_REGEX = /\s+(?:legendaria|secreto|secreta|rojo|roja)$/i;
+const UNIQUE_CLAUSE_REGEX = /(?:^|[.\n;!])\s*(?:carta\s+)?[uú]nica(?:\.|;|\n|$)/i;
+const MIN_REIKO_PB_CARDS = 1200;
+const MIN_LPB4_CARDS = 200;
+const MIN_CANONICAL_PB_CARDS = 1400;
+
+const httpUrlSchema = z
+  .string()
+  .url()
+  .refine((u) => {
+    try {
+      const p = new URL(u).protocol;
+      return p === "https:" || p === "http:";
+    } catch {
+      return false;
+    }
+  }, "URL debe usar protocolo http o https");
 
 const reikoCardSchema = z.object({
   id: z.string(),
@@ -102,7 +265,7 @@ const reikoCardSchema = z.object({
   edition: z.string().min(1),
   banListRE: z.number().optional(),
   isOroIni: z.boolean().optional(),
-  image: z.string().url(),
+  image: httpUrlSchema,
   description: z.string().nullable().optional(),
 });
 
@@ -111,20 +274,51 @@ const rawLpbCardSchema = z.object({
   edid: z.union([z.string(), z.number()]).transform(String),
   slug: z.string().optional().default(""),
   name: z.string().min(1),
-  rarity: z.union([z.string(), z.number()]).nullable().optional().transform((v) => (v == null ? "4" : String(v))),
-  race: z.union([z.string(), z.number()]).nullable().optional().transform((v) => (v == null ? null : String(v))),
+  rarity: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform((v) => (v == null ? "4" : String(v))),
+  race: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform((v) => (v == null ? null : String(v))),
   type: z.union([z.string(), z.number()]).transform(String),
-  keywords: z.union([z.string(), z.number()]).nullable().optional().transform((v) => (v == null ? undefined : String(v))),
+  keywords: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform((v) => (v == null ? undefined : String(v))),
   cost: z.union([z.string(), z.number()]).nullable().optional(),
   damage: z.union([z.string(), z.number()]).nullable().optional(),
   ability: z.string().nullable().optional(),
   flavour: z.string().nullable().optional(),
-  ed_edid: z.union([z.string(), z.number()]).nullable().optional().transform((v) => (v == null ? undefined : String(v))),
+  ed_edid: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform((v) => (v == null ? undefined : String(v))),
   ed_slug: z.string().nullable().optional(),
+});
+
+const rawElMetaCardSchema = z.object({
+  Id: z.union([z.string(), z.number()]).optional(),
+  Nombre: z.unknown(),
+  Tipo: z.unknown(),
+  Raza: z.unknown().optional(),
+  Coste: z.unknown().optional(),
+  Fuerza: z.unknown().optional(),
+  Rareza: z.unknown().optional(),
+  Habilidad: z.unknown().optional(),
+  Kit: z.unknown().optional(),
+  Ruta: z.unknown().optional(),
+  Edicion: z.unknown().optional(),
 });
 
 type ReikoCard = z.infer<typeof reikoCardSchema>;
 type RawLpbCard = z.infer<typeof rawLpbCardSchema>;
+type RawElMetaCard = z.infer<typeof rawElMetaCardSchema>;
 
 interface CanonicalCardRecord {
   id: number;
@@ -133,9 +327,9 @@ interface CanonicalCardRecord {
   name: string;
   normalizedName: string;
   banlistKey: string;
-  editionSlug: "espada-sagrada" | "lpb_4.0" | "crpb-2026";
+  editionSlug: PrimerBloqueEditionSlug;
   typeSlug: "aliado" | "talisman" | "arma" | "totem" | "oro";
-  raceSlug: "noraza" | "caballero" | "dragon" | "faerie";
+  raceSlug: PrimerBloqueRaceSlug;
   raritySlug: string;
   cost: number | null;
   damage: number | null;
@@ -183,7 +377,6 @@ let activeSyncPromise: Promise<SyncReport> | null = null;
 
 function stableCardIdFromKey(key: string): number {
   const hash = crypto.createHash("sha256").update(key).digest();
-  // Entero positivo en [100_000, 998_999_999]
   const num = hash.readUInt32BE(0) % 899_000_000;
   return 100_000 + num;
 }
@@ -192,6 +385,22 @@ function slugify(input: string): string {
   return normalizeCardName(input)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function sanitizeElMetaStr(val: unknown): string {
+  if (val === null || val === undefined) return "";
+  const str = String(val).trim();
+  if (!str || /^nan$/i.test(str) || /^null$/i.test(str) || /^undefined$/i.test(str)) {
+    return "";
+  }
+  return str;
+}
+
+function sanitizeElMetaInt(val: unknown): number | null {
+  const s = sanitizeElMetaStr(val);
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
 function mapTypeSlug(raw: string): "aliado" | "talisman" | "arma" | "totem" | "oro" | null {
@@ -204,36 +413,83 @@ function mapTypeSlug(raw: string): "aliado" | "talisman" | "arma" | "totem" | "o
   return null;
 }
 
-function mapRaceSlug(raw: string | null | undefined): "noraza" | "caballero" | "dragon" | "faerie" | null {
+function mapRaceSlug(raw: string | null | undefined): PrimerBloqueRaceSlug | null {
   if (!raw) return "noraza";
   const norm = normalizeCardName(raw);
-  if (!norm || norm === "sin raza" || norm === "noraza") return "noraza";
+  if (!norm || norm === "sin raza" || norm === "noraza" || norm === "nan") return "noraza";
   if (norm === "caballero") return "caballero";
   if (norm === "dragon") return "dragon";
   if (norm === "faerie") return "faerie";
+  if (norm === "heroe") return "heroe";
+  if (norm === "olimpico") return "olimpico";
+  if (norm === "titan") return "titan";
+  if (norm === "defensor") return "defensor";
+  if (norm === "desafiante") return "desafiante";
+  if (norm === "sombra") return "sombra";
+  if (norm === "eterno") return "eterno";
+  if (norm === "faraon") return "faraon";
+  if (norm === "sacerdote") return "sacerdote";
   return null;
 }
 
-function detectDracoSubtype(name: string, ability: string): string {
+export function detectPrimerBloqueSubtypes(name: string, ability: string): string {
   const normName = normalizeCardName(name);
   const normAb = normalizeCardName(ability);
-  if (/\bdraco\b/.test(normName)) return "Draco";
-  if (/\baliados?\s+draco\b/.test(normAb)) return "Draco";
-  return "";
+  const found: string[] = [];
+
+  if (/\bdraco\b/.test(normName) || /\baliados?\s+draco\b/.test(normAb)) {
+    found.push("Draco");
+  }
+  if (/^sir\b/.test(normName) || /\baliados?\s+sir\b/.test(normAb)) {
+    found.push("Sir");
+  }
+  if (/\bgoblin\b/.test(normName) || /\bgoblin\b/.test(normAb)) {
+    found.push("Goblin");
+  }
+  if (/\bamazonas?\b/.test(normName) || /\bamazonas?\b/.test(normAb)) {
+    found.push("Amazona");
+  }
+  if (/\bmusas?\b/.test(normName) || /\bmusas?\b/.test(normAb)) {
+    found.push("Musa");
+  }
+  if (/\bminotauros?\b/.test(normName) || /\bminotauros?\b/.test(normAb)) {
+    found.push("Minotauro");
+  }
+
+  return found.join(",");
+}
+
+function mergeSubtypes(existing: string, incoming: string): string {
+  const set = new Set<string>();
+  for (const raw of `${existing},${incoming}`.split(",")) {
+    const clean = raw.trim();
+    if (clean) set.add(clean);
+  }
+  return [...set].join(",");
 }
 
 function isPlaceholderAbility(ability: string): boolean {
   const clean = cleanText(ability);
   if (!clean) return true;
   if (/recordar\s+errata/i.test(clean)) return true;
-  if (/^(pendiente|sin texto|todo)$/i.test(clean)) return true;
+  if (/^(pendiente|sin texto|todo|nan)$/i.test(clean)) return true;
   return false;
+}
+
+function buildElMetaImageUrl(ruta: string): string {
+  const trimmed = ruta.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const cleanRuta = trimmed.replace(/^\/+/, "").replace(/\.png$/i, ".webp");
+  const safeSegments = cleanRuta
+    .split("/")
+    .filter((seg) => seg.length > 0 && seg !== "." && seg !== "..")
+    .map((seg) => encodeURIComponent(seg));
+  if (safeSegments.length === 0) return "";
+  return `${ELMETA_IMAGE_BASE}/${safeSegments.join("/")}`;
 }
 
 /**
  * Parser estático seguro para `cards.js` (CERO `eval` y CERO `node:vm`).
- * Extrae el literal de arreglo `const CARDS = [ ... ]`, convierte claves JS sin comillas
- * y comas finales a JSON estricto respetando strings escapados, y parsea con `JSON.parse`.
  */
 export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
   const declMatch = /\bCARDS\s*=\s*\[/.exec(jsSource);
@@ -260,7 +516,6 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
       continue;
     }
 
-    // Saltar comentarios de línea fuera de strings
     if (ch === "/" && jsSource[i + 1] === "/") {
       while (i < jsSource.length && jsSource[i] !== "\n") i++;
       continue;
@@ -291,7 +546,6 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
 
   const arrayLiteral = jsSource.slice(startIdx, endIdx + 1);
 
-  // Transformar el literal JS a JSON estricto carácter a carácter (nunca toca contenido dentro de strings)
   let out = "";
   inString = null;
   escaped = false;
@@ -301,7 +555,7 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
 
     if (inString) {
       if (escaped) {
-        if (inString === "'" && ch === "'") {
+        if (ch === "'") {
           out += "'";
         } else {
           out += "\\" + ch;
@@ -332,7 +586,8 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
     }
     if (ch === "/" && arrayLiteral[i + 1] === "*") {
       i += 2;
-      while (i < arrayLiteral.length - 1 && !(arrayLiteral[i] === "*" && arrayLiteral[i + 1] === "/")) i++;
+      while (i < arrayLiteral.length - 1 && !(arrayLiteral[i] === "*" && arrayLiteral[i + 1] === "/"))
+        i++;
       i++;
       continue;
     }
@@ -343,7 +598,6 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
       continue;
     }
 
-    // Identificador usado como clave de propiedad JS: `{ key:` o `, key:`
     if (/[A-Za-z_$]/.test(ch)) {
       let j = i;
       while (j < arrayLiteral.length && /[A-Za-z0-9_$]/.test(arrayLiteral[j]!)) j++;
@@ -355,13 +609,11 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
         i = j - 1;
         continue;
       }
-      // Literales JSON válidos (true, false, null) o undefined -> null
       out += ident === "undefined" ? "null" : ident;
       i = j - 1;
       continue;
     }
 
-    // Eliminar trailing commas antes de } o ]
     if (ch === ",") {
       let k = i + 1;
       while (k < arrayLiteral.length && /\s/.test(arrayLiteral[k]!)) k++;
@@ -382,7 +634,7 @@ export function parseReikoCardsJsStatic(jsSource: string): unknown[] {
 
 async function fetchTextBounded(url: string, timeoutMs: number): Promise<string> {
   const response = await fetch(url, {
-    headers: { "User-Agent": "myl-deckbuilder-sync/2.0" },
+    headers: { "User-Agent": "myl-deckbuilder-sync/3.0" },
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
@@ -406,14 +658,20 @@ async function writeSnapshotAtomic(filePath: string, data: unknown): Promise<voi
   await fs.rename(tmp, filePath);
 }
 
-async function loadReikoEspadaSagradaCards(options?: {
+async function loadReikoPrimerBloqueCards(options?: {
   preferSnapshot?: boolean;
 }): Promise<{ cards: ReikoCard[]; skipped: number; source: "remote" | "snapshot" }> {
-  const snapshotPath = path.join(SNAPSHOTS_DIR, "reiko-espada-sagrada.json");
+  const snapshotPath = path.join(SNAPSHOTS_DIR, "reiko-primer-bloque.json");
 
-  const readSnap = async (): Promise<{ cards: ReikoCard[]; skipped: number; source: "snapshot" } | null> => {
+  const readSnap = async (): Promise<{
+    cards: ReikoCard[];
+    skipped: number;
+    source: "snapshot";
+  } | null> => {
     try {
-      const parsed = z.array(reikoCardSchema).parse(JSON.parse(await fs.readFile(snapshotPath, "utf8")));
+      const parsed = z
+        .array(reikoCardSchema)
+        .parse(JSON.parse(await fs.readFile(snapshotPath, "utf8")));
       return { cards: parsed, skipped: 0, source: "snapshot" };
     } catch {
       return null;
@@ -429,7 +687,7 @@ async function loadReikoEspadaSagradaCards(options?: {
     const jsSource = await fetchTextBounded(REIKO_CARDS_JS_URL, 25_000);
     const rawList = parseReikoCardsJsStatic(jsSource);
 
-    const espadaCards: ReikoCard[] = [];
+    const pbCards: ReikoCard[] = [];
     let skipped = 0;
     for (const item of rawList) {
       const res = reikoCardSchema.safeParse(item);
@@ -437,13 +695,19 @@ async function loadReikoEspadaSagradaCards(options?: {
         skipped += 1;
         continue;
       }
-      if (res.data.edition !== "Espada Sagrada") continue;
+      if (!REIKO_LABEL_TO_EDITION.has(res.data.edition)) continue;
       if (res.data.isCosmetic) continue;
-      espadaCards.push(res.data);
+      pbCards.push(res.data);
     }
 
-    await writeSnapshotAtomic(snapshotPath, espadaCards);
-    return { cards: espadaCards, skipped, source: "remote" };
+    if (pbCards.length < MIN_REIKO_PB_CARDS) {
+      throw new Error(
+        `Payload remoto de Reiko PBX incompleto (${pbCards.length} cartas < mínimo ${MIN_REIKO_PB_CARDS}); se aborta sobrescritura de snapshot.`,
+      );
+    }
+
+    await writeSnapshotAtomic(snapshotPath, pbCards);
+    return { cards: pbCards, skipped, source: "remote" };
   } catch (err) {
     const fallback = await readSnap();
     if (fallback) {
@@ -485,6 +749,11 @@ async function loadLpb4Cards(options?: {
     if (payload.status && payload.status !== "OK") {
       throw new Error(`Respuesta inválida para ${LPB4_EDITION_SLUG}: ${payload.status}`);
     }
+    if (payload.cards.length < MIN_LPB4_CARDS) {
+      throw new Error(
+        `Payload remoto de LPB 4.0 incompleto (${payload.cards.length} cartas < mínimo ${MIN_LPB4_CARDS}).`,
+      );
+    }
     await writeSnapshotAtomic(snapshotPath, payload);
     return { cards: payload.cards, source: "remote" };
   } catch (err) {
@@ -494,6 +763,51 @@ async function loadLpb4Cards(options?: {
       return fallback;
     }
     throw err;
+  }
+}
+
+async function loadElMetaEditionCards(
+  elmetaParam: string,
+  options?: { preferSnapshot?: boolean },
+): Promise<{ cards: RawElMetaCard[]; source: "remote" | "snapshot" }> {
+  const snapshotPath = path.join(SNAPSHOTS_DIR, `elmeta-${elmetaParam}.json`);
+  const payloadSchema = z.object({
+    data: z.array(rawElMetaCardSchema),
+  });
+
+  const readSnap = async (): Promise<{ cards: RawElMetaCard[]; source: "snapshot" } | null> => {
+    try {
+      const parsed = payloadSchema.parse(JSON.parse(await fs.readFile(snapshotPath, "utf8")));
+      return { cards: parsed.data, source: "snapshot" };
+    } catch {
+      return null;
+    }
+  };
+
+  if (options?.preferSnapshot) {
+    const snap = await readSnap();
+    if (snap) return snap;
+  }
+
+  try {
+    const url = `${ELMETA_API_BASE}?edition=${encodeURIComponent(elmetaParam)}`;
+    const text = await fetchTextBounded(url, 30_000);
+    const parsed = payloadSchema.parse(JSON.parse(text));
+    if (parsed.data.length < 100) {
+      throw new Error(
+        `Payload remoto de ElMeta (${elmetaParam}) incompleto (${parsed.data.length} filas).`,
+      );
+    }
+    await writeSnapshotAtomic(snapshotPath, parsed);
+    return { cards: parsed.data, source: "remote" };
+  } catch (err) {
+    const fallback = await readSnap();
+    if (fallback) {
+      console.warn(`Fallo descarga remota ElMeta (${elmetaParam}); usando snapshot local:`, err);
+      return fallback;
+    }
+    console.warn(`ElMeta (${elmetaParam}) no disponible y sin snapshot local:`, err);
+    return { cards: [], source: "snapshot" };
   }
 }
 
@@ -532,67 +846,94 @@ function computeFinalCardLimits(
   }
 }
 
-function resolveUniqueIds(records: Iterable<CanonicalCardRecord>): void {
+function resolveUniqueIdsAndEdids(records: Iterable<CanonicalCardRecord>): void {
+  const ordered = [...records].sort((a, b) => a.banlistKey.localeCompare(b.banlistKey));
   const usedIds = new Set<number>();
-  for (const card of records) {
+  const usedEdidsByEdition = new Map<string, Set<string>>();
+  for (const card of ordered) {
     let candidate = card.id;
     while (usedIds.has(candidate)) {
       candidate += 1;
     }
     card.id = candidate;
     usedIds.add(candidate);
+
+    let edSet = usedEdidsByEdition.get(card.editionSlug);
+    if (!edSet) {
+      edSet = new Set<string>();
+      usedEdidsByEdition.set(card.editionSlug, edSet);
+    }
+    if (edSet.has(card.edid)) {
+      let suffix = 2;
+      while (edSet.has(`${card.edid}-${suffix}`)) suffix += 1;
+      card.edid = `${card.edid}-${suffix}`;
+    }
+    edSet.add(card.edid);
   }
 }
 
-async function runSyncEspadaSagradaCatalog(options?: {
+async function runSyncPrimerBloqueCatalog(options?: {
   preferSnapshot?: boolean;
 }): Promise<SyncReport> {
-  const [reikoRes, lpb4Res, banlist] = await Promise.all([
-    loadReikoEspadaSagradaCards(options),
+  const [reikoRes, lpb4Res, banlist, ...elmetaResults] = await Promise.all([
+    loadReikoPrimerBloqueCards(options),
     loadLpb4Cards(options),
-    fetchOfficialEspadaSagradaBanlist(options),
+    fetchOfficialPrimerBloqueBanlist(options),
+    ...CANONICAL_EDITIONS.map((ed) => loadElMetaEditionCards(ed.elmetaParam, options)),
   ]);
 
+  const banKeySet = new Set(banlist.rules.map((r) => r.normalizedName));
   const canonicalMap = new Map<string, CanonicalCardRecord>();
-  let reikoSkipped = reikoRes.skipped;
+  const skippedByEdition = new Map<PrimerBloqueEditionSlug, number>();
+  const bumpSkipped = (ed: PrimerBloqueEditionSlug) =>
+    skippedByEdition.set(ed, (skippedByEdition.get(ed) ?? 0) + 1);
 
-  // 1. Base canónica deduplicada de Espada Sagrada (con textos actualizados/reworks como Draco Conjurador)
+  // =========================================================================
+  // CAPA 1: Base canónica deduplicada de Reiko PBX (los 4 bloques PB)
+  // =========================================================================
   for (const rc of reikoRes.cards) {
+    const editionSlug = REIKO_LABEL_TO_EDITION.get(rc.edition);
+    if (!editionSlug) continue;
+
     const typeSlug = mapTypeSlug(rc.type);
-    const raceSlug = mapRaceSlug(rc.race);
+    const raceSlug = typeSlug === "aliado" ? mapRaceSlug(rc.race) : "noraza";
     if (!typeSlug || !raceSlug) {
-      reikoSkipped += 1;
+      bumpSkipped(editionSlug);
       continue;
     }
 
     const ability = cleanText(rc.description);
     const isGold = typeSlug === "oro";
-    // Solo un Oro SIN habilidad es Oro Básico ilimitado (evita falsos positivos con Oros con habilidad)
     const isBasicGold = isGold && ability.length === 0;
     const isUnique =
-      !isBasicGold &&
-      (Boolean(rc.isUnique) ||
-        /(?:^|[.\n;!])\s*(?:carta\s+)?[uú]nica(?:\.|\s|$)/i.test(ability));
+      !isBasicGold && (Boolean(rc.isUnique) || UNIQUE_CLAUSE_REGEX.test(ability));
 
     const name = formatCardName(rc.name);
     const normalizedName = normalizeCardName(name);
     const banlistKey = normalizeBanlistKey(name);
-    const subtypes = detectDracoSubtype(name, ability);
+    const subtypes = detectPrimerBloqueSubtypes(name, ability);
+    const editionTitle =
+      CANONICAL_EDITIONS.find((e) => e.slug === editionSlug)?.title ?? rc.edition;
 
     const prev = canonicalMap.get(banlistKey);
-    // Si hubiera duplicado en Reiko, priorizar el rework sobre la versión vieja
     if (prev && prev.isRework && !rc.isRework) {
+      if (!prev.printings.includes(editionTitle)) {
+        prev.printings.push(editionTitle);
+      }
       continue;
     }
+    const mergedPrintings = prev
+      ? Array.from(new Set([...prev.printings, editionTitle]))
+      : [editionTitle];
 
     canonicalMap.set(banlistKey, {
       id: stableCardIdFromKey(`canonical:${banlistKey}`),
-      edid: rc.id,
+      edid: `REIKO-${rc.id}`,
       slug: slugify(name),
       name,
       normalizedName,
       banlistKey,
-      editionSlug: "espada-sagrada",
+      editionSlug,
       typeSlug,
       raceSlug,
       raritySlug: isBasicGold ? "oro" : "real",
@@ -610,37 +951,15 @@ async function runSyncEspadaSagradaCatalog(options?: {
       maxCopies: DEFAULT_MAX_COPIES,
       subtypes,
       sourceTag: "reiko-pbx",
-      printings: ["Espada Sagrada"],
+      printings: mergedPrintings,
       imageUrl: rc.image,
       rawJson: rc as unknown as Record<string, unknown>,
     });
   }
 
-  // 2. Suplemento oficial Leyendas PB 4.0 / Kit de Batalla Draco (solo cartas de las 3 razas ES o reimpresiones ES)
-  const ES_LPB_RACE_MAP: Record<string, "caballero" | "faerie" | "dragon"> = {
-    "1": "caballero",
-    "6": "faerie",
-    "11": "dragon",
-  };
-  const LPB_TYPE_MAP: Record<string, "aliado" | "talisman" | "arma" | "totem" | "oro"> = {
-    "1": "aliado",
-    "2": "talisman",
-    "3": "arma",
-    "4": "totem",
-    "5": "oro",
-  };
-  const LPB_RARITY_BY_ID: Record<string, string> = {
-    "0": "promo",
-    "1": "legendaria",
-    "2": "ultra-real",
-    "3": "mega-real",
-    "4": "real",
-    "5": "cortesano",
-    "6": "vasallo",
-    "7": "oro",
-  };
-
-  let lpb4Skipped = 0;
+  // =========================================================================
+  // CAPA 2: Leyendas Primer Bloque 4.0 (400 cartas en los 4 bloques PB)
+  // =========================================================================
   for (const raw of lpb4Res.cards) {
     const typeSlug = LPB_TYPE_MAP[raw.type];
     if (!typeSlug) continue;
@@ -648,13 +967,21 @@ async function runSyncEspadaSagradaCatalog(options?: {
     const name = formatCardName(raw.name);
     const normalizedName = normalizeCardName(name);
     const banlistKey = normalizeBanlistKey(name);
+
+    // Excluir cartas de la mini-edición especial Drácula (no legal en Racial Edición)
+    const normAbility = normalizeCardName(cleanText(raw.ability));
+    if (/\bdracula\b/i.test(normalizedName) || /\bdracula\b/i.test(normAbility)) {
+      continue;
+    }
+
     const existing = canonicalMap.get(banlistKey);
+    const mappedRace = raw.race ? LPB_RACE_MAP[raw.race] : undefined;
+    const allyEdition = mappedRace ? RACE_TO_EDITION.get(mappedRace) : undefined;
+    const supportEdition = LPB4_SUPPORT_EDITION_BY_KEY[banlistKey];
+    const targetEdition: PrimerBloqueEditionSlug | undefined =
+      existing?.editionSlug ?? (typeSlug === "aliado" ? allyEdition : supportEdition);
 
-    const mappedRace = raw.race ? ES_LPB_RACE_MAP[raw.race] : undefined;
-    const isEsAlly = typeSlug === "aliado" && Boolean(mappedRace);
-    const isDracoSupport = typeSlug !== "aliado" && /\bdraco\b/i.test(`${raw.name} ${raw.ability ?? ""}`);
-
-    if (!existing && !isEsAlly && !isDracoSupport) {
+    if (!targetEdition) {
       continue;
     }
 
@@ -668,44 +995,48 @@ async function runSyncEspadaSagradaCatalog(options?: {
       if (!existing.printings.includes("Leyendas PB 4.0")) {
         existing.printings.push("Leyendas PB 4.0");
       }
-      // Si Reiko NO tenía rework (o tenía texto vacío) y LPB 4.0 trae habilidad nueva válida, actualizamos
-      if (hasValidAbility && !existing.isRework) {
-        const oldKey = normalizeBanlistKey(existing.ability);
-        const newKey = normalizeBanlistKey(ability);
-        if (oldKey !== newKey) {
-          existing.isRework = true;
-          existing.ability = ability;
-          if (cost !== null) existing.cost = cost;
-          if (damage !== null) existing.damage = damage;
-          const isUnique =
-            !existing.isBasicGold &&
-            /(?:^|[.\n;!])\s*(?:carta\s+)?[uú]nica(?:\.|\s|$)/i.test(ability);
-          existing.isUnique = isUnique;
-          existing.keywordsMask = isUnique ? existing.keywordsMask | 1 : existing.keywordsMask;
-        }
+      const lpbKeywords = parseNullableInt(raw.keywords) ?? 0;
+      if ((lpbKeywords & KEYWORD_MERCENARIO_FLAG) === KEYWORD_MERCENARIO_FLAG) {
+        existing.keywordsMask |= KEYWORD_MERCENARIO_FLAG;
       }
-      existing.subtypes = existing.subtypes || detectDracoSubtype(name, existing.ability);
+      // Solo rellenar texto si la carta previa carecía de habilidad (evita falsos REWORK por diferencias de redacción)
+      if (hasValidAbility && existing.ability.length === 0) {
+        existing.ability = ability;
+        if (existing.typeSlug === "oro") {
+          existing.isBasicGold = false;
+        }
+        if (cost !== null && existing.cost === null) existing.cost = cost;
+        if (damage !== null && existing.damage === null) existing.damage = damage;
+        const isUnique =
+          !existing.isBasicGold && ((lpbKeywords & 1) === 1 || UNIQUE_CLAUSE_REGEX.test(ability));
+        existing.isUnique = isUnique;
+        existing.keywordsMask = isUnique ? existing.keywordsMask | 1 : existing.keywordsMask & ~1;
+      }
+      existing.subtypes = mergeSubtypes(
+        existing.subtypes,
+        detectPrimerBloqueSubtypes(name, existing.ability),
+      );
       continue;
     }
 
+    // Descartar entradas corruptas/typos de api.myl.cl sin coste ni texto válido
     if (typeSlug !== "oro" && cost === null && !hasValidAbility) {
-      lpb4Skipped += 1;
+      bumpSkipped(targetEdition);
       continue;
     }
 
-    const raceSlug: "noraza" | "caballero" | "dragon" | "faerie" =
+    const raceSlug: PrimerBloqueRaceSlug =
       typeSlug === "aliado" ? (mappedRace ?? "noraza") : "noraza";
     const keywordsMask = parseNullableInt(raw.keywords) ?? 0;
-    const classification = classifyPrimerBloqueCard({
-      typeId: TYPE_BY_SLUG.get(typeSlug) ?? 1,
-      rarityId: parseNullableInt(raw.rarity) ?? 4,
-      ability,
-      keywordsMask,
-    });
     const isBasicGold = typeSlug === "oro" && ability.length === 0;
     const isUnique =
-      !isBasicGold &&
-      (classification.isUnique || /(?:^|[.\n;!])\s*(?:carta\s+)?[uú]nica(?:\.|\s|$)/i.test(ability));
+      !isBasicGold && ((keywordsMask & 1) === 1 || UNIQUE_CLAUSE_REGEX.test(ability));
+    const classification = classifyPrimerBloqueCard({
+      typeId: TYPE_BY_SLUG.get(typeSlug) ?? 1,
+      rarityId: isBasicGold ? 7 : 4,
+      ability,
+      keywordsMask: isUnique ? keywordsMask | 1 : keywordsMask & ~1,
+    });
 
     canonicalMap.set(banlistKey, {
       id: stableCardIdFromKey(`canonical:${banlistKey}`),
@@ -714,7 +1045,7 @@ async function runSyncEspadaSagradaCatalog(options?: {
       name,
       normalizedName,
       banlistKey,
-      editionSlug: "lpb_4.0",
+      editionSlug: targetEdition,
       typeSlug,
       raceSlug,
       raritySlug: isBasicGold ? "oro" : (LPB_RARITY_BY_ID[raw.rarity] ?? "real"),
@@ -730,15 +1061,123 @@ async function runSyncEspadaSagradaCatalog(options?: {
       banStatus: "legal",
       banLimit: null,
       maxCopies: classification.maxCopies,
-      subtypes: detectDracoSubtype(name, ability),
+      subtypes: detectPrimerBloqueSubtypes(name, ability),
       sourceTag: "myl-lpb4",
-      printings: ["Leyendas PB 4.0 / Kit Batalla Draco"],
+      printings: ["Leyendas PB 4.0"],
       imageUrl,
       rawJson: raw as unknown as Record<string, unknown>,
     });
   }
 
-  // 3. Suplemento Oficial Noviembre 2026 — Colección Racial Dragón (CRPB26)
+  // =========================================================================
+  // CAPA 3: ElMeta 2024–2026 (Toolkit PB 2026, Campaña Toolkit, Lootbox 2025/2026,
+  // Colmillos de Avalón/Inframundo, Kit de Batalla de Ra y faltantes de Banlist)
+  // =========================================================================
+  for (let idx = 0; idx < CANONICAL_EDITIONS.length; idx++) {
+    const defaultEdition = CANONICAL_EDITIONS[idx]!.slug;
+    const elmetaCards = elmetaResults[idx]?.cards ?? [];
+
+    for (const raw of elmetaCards) {
+      const rawName = sanitizeElMetaStr(raw.Nombre);
+      const rawType = sanitizeElMetaStr(raw.Tipo);
+      const rawKit = sanitizeElMetaStr(raw.Kit).toLowerCase();
+      if (!rawName || !rawType) continue;
+
+      // Filtrar variantes cosméticas inequívocas y sufijos condicionales solo si la carta base ya existe
+      if (STRICT_COSMETIC_SUFFIX_REGEX.test(rawName)) continue;
+      if (/^oro\s+inicial$/i.test(rawName)) continue;
+      if (CONDITIONAL_COSMETIC_SUFFIX_REGEX.test(rawName)) {
+        const baseName = rawName.replace(CONDITIONAL_COSMETIC_SUFFIX_REGEX, "").trim();
+        if (canonicalMap.has(normalizeBanlistKey(baseName))) {
+          continue;
+        }
+      }
+
+      const typeSlug = mapTypeSlug(rawType);
+      if (!typeSlug) continue;
+
+      const raceSlug =
+        typeSlug === "aliado" ? mapRaceSlug(sanitizeElMetaStr(raw.Raza)) : "noraza";
+      if (!raceSlug) continue;
+
+      const name = formatCardName(rawName);
+      const normalizedName = normalizeCardName(name);
+      const banlistKey = normalizeBanlistKey(name);
+      const existing = canonicalMap.get(banlistKey);
+      const kitLabel = ELMETA_KIT_LABELS[rawKit] ?? rawKit;
+
+      if (existing) {
+        if (kitLabel && ELMETA_MODERN_KITS.has(rawKit) && !existing.printings.includes(kitLabel)) {
+          existing.printings.push(kitLabel);
+        }
+        continue;
+      }
+
+      // Solo incorporar nuevas cartas desde kits modernos 2024–2026 o si pertenecen a la banlist oficial
+      const isModernKit = ELMETA_MODERN_KITS.has(rawKit);
+      const isOnBanlist = banKeySet.has(banlistKey);
+      if (!isModernKit && !isOnBanlist) continue;
+
+      const edCode = sanitizeElMetaStr(raw.Edicion).toLowerCase();
+      const editionSlug: PrimerBloqueEditionSlug =
+        (typeSlug === "aliado" ? RACE_TO_EDITION.get(raceSlug) : undefined) ??
+        ELMETA_EDITION_CODE_MAP[edCode] ??
+        defaultEdition;
+
+      const ability = cleanText(sanitizeElMetaStr(raw.Habilidad));
+      const cost = typeSlug === "oro" ? null : sanitizeElMetaInt(raw.Coste);
+      const damage = typeSlug === "aliado" ? sanitizeElMetaInt(raw.Fuerza) : null;
+      const ruta = sanitizeElMetaStr(raw.Ruta);
+      const imageUrl = ruta ? buildElMetaImageUrl(ruta) : "";
+      const isGold = typeSlug === "oro";
+      // Las cartas de ElMeta de kits 2025-2026 con Habilidad="NaN" NO son Oros básicos ilimitados:
+      // son Oros con habilidad cuyo texto aún no se digitalizó en ElMeta (por ej. Estrella de Belén,
+      // Torc Fianna, Nudo de Isis, Diente de la Bestia, Vínculo del Aullido).
+      const isBasicGold =
+        isGold &&
+        ability.length === 0 &&
+        /^(oro|espada sagrada|helenica|hijos de daana|dominios de ra|encrucijada)$/i.test(
+          normalizedName,
+        );
+      const isUnique = !isBasicGold && UNIQUE_CLAUSE_REGEX.test(ability);
+      const rawId = sanitizeElMetaStr(raw.Id) || slugify(name);
+
+      canonicalMap.set(banlistKey, {
+        id: stableCardIdFromKey(`canonical:${banlistKey}`),
+        edid: `ELMETA-${rawId}`,
+        slug: slugify(name),
+        name,
+        normalizedName,
+        banlistKey,
+        editionSlug,
+        typeSlug,
+        raceSlug: typeSlug === "aliado" ? raceSlug : "noraza",
+        raritySlug: isBasicGold ? "oro" : "real",
+        cost,
+        damage,
+        ability,
+        flavour: "",
+        keywordsMask: isUnique ? 1 : 0,
+        isUnique,
+        isBasicGold,
+        isRework: false,
+        isOroInicial: false,
+        banStatus: "legal",
+        banLimit: null,
+        maxCopies: DEFAULT_MAX_COPIES,
+        subtypes: detectPrimerBloqueSubtypes(name, ability),
+        sourceTag: `elmeta-${rawKit || "pb"}`,
+        printings: [kitLabel || "Primer Bloque 2025/2026"],
+        imageUrl,
+        rawJson: raw as unknown as Record<string, unknown>,
+      });
+    }
+  }
+
+  // =========================================================================
+  // CAPA 4: Suplemento Oficial Nov–Dic 2026 (35 CRPB26 + 6 Buy-a-Box + Joya de Dragón)
+  // Incluye Espina de Serpiente, Draco de Inverness, Draco Águila rework, Telestris, etc.
+  // =========================================================================
   for (const sup of KIT_RACIAL_2026_CARDS) {
     const name = formatCardName(sup.name);
     const normalizedName = normalizeCardName(name);
@@ -748,6 +1187,11 @@ async function runSyncEspadaSagradaCatalog(options?: {
       ? Array.from(new Set([...existing.printings, sup.editionLabel]))
       : [sup.editionLabel];
 
+    const detectedSubtypes = mergeSubtypes(
+      sup.subtypes ?? "",
+      detectPrimerBloqueSubtypes(name, sup.ability),
+    );
+
     canonicalMap.set(banlistKey, {
       id: existing?.id ?? stableCardIdFromKey(`canonical:${banlistKey}`),
       edid: sup.code,
@@ -755,7 +1199,7 @@ async function runSyncEspadaSagradaCatalog(options?: {
       name,
       normalizedName,
       banlistKey,
-      editionSlug: "crpb-2026",
+      editionSlug: sup.editionSlug,
       typeSlug: sup.typeSlug,
       raceSlug: sup.raceSlug,
       raritySlug: sup.raritySlug,
@@ -763,16 +1207,18 @@ async function runSyncEspadaSagradaCatalog(options?: {
       damage: sup.damage,
       ability: cleanText(sup.ability),
       flavour: cleanText(sup.flavour),
-      keywordsMask: sup.isUnique ? 1 : 0,
+      keywordsMask: sup.isUnique
+        ? (existing?.keywordsMask ?? 0) | 1
+        : (existing?.keywordsMask ?? 0) & ~1,
       isUnique: sup.isUnique,
       isBasicGold: false,
-      isRework: sup.isRework,
+      isRework: sup.isRework || Boolean(existing?.isRework),
       isOroInicial: sup.isOroInicial,
       specialMaxCopies: sup.specialMaxCopies,
       banStatus: "legal",
       banLimit: null,
       maxCopies: sup.specialMaxCopies ?? DEFAULT_MAX_COPIES,
-      subtypes: sup.subtypes ?? detectDracoSubtype(name, sup.ability),
+      subtypes: detectedSubtypes,
       sourceTag: "crpb-2026",
       printings,
       imageUrl: sup.imageUrl,
@@ -780,8 +1226,15 @@ async function runSyncEspadaSagradaCatalog(options?: {
     });
   }
 
-  // 4. Garantizar IDs únicos (detección explícita de colisiones) y aplicar Banlist TAR/DAR
-  resolveUniqueIds(canonicalMap.values());
+  // =========================================================================
+  // CAPA 5: Guard de sanidad, IDs/edids únicos determinísticos y Banlist TAR/DAR
+  // =========================================================================
+  if (canonicalMap.size < MIN_CANONICAL_PB_CARDS) {
+    throw new Error(
+      `Abortando sync: catálogo resultante insuficiente (${canonicalMap.size} cartas < mínimo ${MIN_CANONICAL_PB_CARDS}). No se modificó PostgreSQL.`,
+    );
+  }
+  resolveUniqueIdsAndEdids(canonicalMap.values());
   const banMap = new Map<string, { banStatus: BanStatus; maxCopies: number }>();
   for (const rule of banlist.rules) {
     banMap.set(rule.normalizedName, { banStatus: rule.banStatus, maxCopies: rule.maxCopies });
@@ -790,12 +1243,13 @@ async function runSyncEspadaSagradaCatalog(options?: {
     computeFinalCardLimits(record, banMap);
   }
 
-  // 5. Persistir atómicamente en PostgreSQL, manejando conflictos de slug/edid y remapeo de deck_cards
+  // =========================================================================
+  // CAPA 6: Persistencia atómica en PostgreSQL + remapeo seguro de deck_cards
+  // =========================================================================
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
 
-    // Pre-cargar cartas antiguas existentes para remapear deck_cards por banlistKey (tolerante a puntuación)
     const oldCardsRes = await client.query<{ id: number; name: string }>("SELECT id, name FROM cards");
     const canonicalByBanKey = new Map<string, number>();
     for (const c of canonicalMap.values()) {
@@ -812,12 +1266,20 @@ async function runSyncEspadaSagradaCatalog(options?: {
 
     for (const t of CANONICAL_TYPES) {
       await client.query(
+        `UPDATE card_types SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
+        [t.slug, t.id],
+      );
+      await client.query(
         `INSERT INTO card_types (id, slug, name) VALUES ($1, $2, $3)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
         [t.id, t.slug, t.name],
       );
     }
     for (const r of CANONICAL_RACES) {
+      await client.query(
+        `UPDATE races SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
+        [r.slug, r.id],
+      );
       await client.query(
         `INSERT INTO races (id, slug, name) VALUES ($1, $2, $3)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
@@ -826,18 +1288,21 @@ async function runSyncEspadaSagradaCatalog(options?: {
     }
     for (const rar of CANONICAL_RARITIES) {
       await client.query(
+        `UPDATE rarities SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
+        [rar.slug, rar.id],
+      );
+      await client.query(
         `INSERT INTO rarities (id, slug, name) VALUES ($1, $2, $3)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
         [rar.id, rar.slug, rar.name],
       );
     }
 
-    // Limpiar ediciones con el mismo slug bajo un id legacy distinto antes del UPSERT
     for (const ed of CANONICAL_EDITIONS) {
-      await client.query(`UPDATE editions SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`, [
-        ed.slug,
-        ed.id,
-      ]);
+      await client.query(
+        `UPDATE editions SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
+        [ed.slug, ed.id],
+      );
       await client.query(
         `INSERT INTO editions (id, slug, title, image_url, release_date, synced_at)
          VALUES ($1, $2, $3, $4, $5, NOW())
@@ -863,7 +1328,6 @@ async function runSyncEspadaSagradaCatalog(options?: {
       canonicalIds.push(card.id);
       countsByEdition.set(card.editionSlug, (countsByEdition.get(card.editionSlug) ?? 0) + 1);
 
-      // Evitar violación UNIQUE(edition_id, edid) si una fila obsoleta v1 compartía (edition_id, edid) con distinto id
       await client.query(
         `UPDATE cards SET edid = edid || '_old_' || id WHERE edition_id = $1 AND edid = $2 AND id != $3`,
         [editionId, card.edid, card.id],
@@ -944,22 +1408,29 @@ async function runSyncEspadaSagradaCatalog(options?: {
       );
     }
 
-    // Remapear deck_cards por banlistKey (tolerante a acentos, guiones y apóstrofos)
     if (remapPairs.length > 0) {
       const oldIds = remapPairs.map((p) => p.oldId);
       const newIds = remapPairs.map((p) => p.newId);
+      // Extraer y borrar las entradas viejas atómicamente antes de reinsertarlas bajo new_id
+      // (evita duplicación si un oldId coincide con un canonicalId y clampa al max_copies vigente)
       await client.query(
         `WITH mapping AS (
            SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
          ),
+         deleted AS (
+           DELETE FROM deck_cards dc
+           USING mapping m
+           WHERE dc.card_id = m.old_id
+           RETURNING dc.deck_id, m.new_id AS card_id, dc.quantity
+         ),
          remapped AS (
-           SELECT dc.deck_id, m.new_id AS card_id, SUM(dc.quantity)::int AS qty
-           FROM deck_cards dc
-           JOIN mapping m ON m.old_id = dc.card_id
-           GROUP BY dc.deck_id, m.new_id
+           SELECT d.deck_id, d.card_id, SUM(d.quantity)::int AS qty
+           FROM deleted d
+           GROUP BY d.deck_id, d.card_id
          )
          INSERT INTO deck_cards (deck_id, card_id, quantity)
-         SELECT deck_id, card_id, LEAST($3::int, qty) FROM remapped
+         SELECT r.deck_id, r.card_id, LEAST($3::int, GREATEST(1, r.qty))
+         FROM remapped r
          ON CONFLICT (deck_id, card_id)
          DO UPDATE SET quantity = LEAST($3::int, deck_cards.quantity + EXCLUDED.quantity)`,
         [oldIds, newIds, PRIMER_BLOQUE_DECK_SIZE],
@@ -972,7 +1443,6 @@ async function runSyncEspadaSagradaCatalog(options?: {
     const keepEditionIds = CANONICAL_EDITIONS.map((e) => e.id);
     await client.query(`DELETE FROM editions WHERE NOT (id = ANY($1::int[]))`, [keepEditionIds]);
 
-    // Actualizar tabla oficial banlist_rules
     await client.query("DELETE FROM banlist_rules");
     for (const rule of banlist.rules) {
       await client.query(
@@ -1012,13 +1482,8 @@ async function runSyncEspadaSagradaCatalog(options?: {
       editionId: ed.id,
       title: ed.title,
       cardsSynced: countsByEdition.get(ed.slug) ?? 0,
-      skippedCards: ed.slug === "espada-sagrada" ? reikoSkipped : ed.slug === "lpb_4.0" ? lpb4Skipped : 0,
-      source:
-        ed.slug === "espada-sagrada"
-          ? reikoRes.source
-          : ed.slug === "lpb_4.0"
-            ? lpb4Res.source
-            : "embedded",
+      skippedCards: skippedByEdition.get(ed.slug) ?? 0,
+      source: reikoRes.source,
     }));
 
     return {
@@ -1044,14 +1509,17 @@ async function runSyncEspadaSagradaCatalog(options?: {
   }
 }
 
-export async function syncEspadaSagradaCatalog(options?: {
+export async function syncPrimerBloqueCatalog(options?: {
   preferSnapshot?: boolean;
 }): Promise<SyncReport> {
   if (activeSyncPromise) {
     return activeSyncPromise;
   }
-  activeSyncPromise = runSyncEspadaSagradaCatalog(options).finally(() => {
+  activeSyncPromise = runSyncPrimerBloqueCatalog(options).finally(() => {
     activeSyncPromise = null;
   });
   return activeSyncPromise;
 }
+
+/** Alias de compatibilidad */
+export const syncEspadaSagradaCatalog = syncPrimerBloqueCatalog;

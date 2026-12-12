@@ -1,5 +1,11 @@
 import { Ban, Flame, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
-import { getEffectiveMaxCopies, type CardDTO, type DeckFormatMode } from "../types/myl";
+import {
+  getEffectiveMaxCopies,
+  getFormatLabel,
+  isTarFormat,
+  type CardDTO,
+  type DeckFormatMode,
+} from "../types/myl";
 
 interface CardModalProps {
   card: CardDTO | null;
@@ -22,7 +28,7 @@ export function CardModal({
 
   const maxAllowed = getEffectiveMaxCopies(card, format);
   const isBanned =
-    format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0);
+    isTarFormat(format) && (card.banStatus === "banned" || card.maxCopies === 0);
 
   return (
     <div
@@ -130,18 +136,18 @@ export function CardModal({
                   Rework / Errata Actualizada
                 </span>
               )}
-              {format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0) && (
+              {isTarFormat(format) && (card.banStatus === "banned" || card.maxCopies === 0) && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-200">
                   <Ban className="h-3.5 w-3.5" />
                   PROHIBIDA TAR/DAR (0 copias)
                 </span>
               )}
-              {format === "racial-edicion" && card.banStatus === "limited-1" && (
+              {isTarFormat(format) && card.banStatus === "limited-1" && (
                 <span className="rounded-md border border-orange-500/50 bg-orange-500/15 px-2.5 py-1 text-xs font-bold text-orange-200">
                   TAR/DAR · Limitada a 1 copia
                 </span>
               )}
-              {format === "racial-edicion" && card.banStatus === "limited-2" && (
+              {isTarFormat(format) && card.banStatus === "limited-2" && (
                 <span className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-200">
                   TAR/DAR · Limitada a 2 copias
                 </span>
@@ -189,7 +195,7 @@ export function CardModal({
 
           <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
             <span>
-              Límite en {format === "racial-edicion" ? "Racial Edición" : "Libre"}:{" "}
+              Límite en {getFormatLabel(format)}:{" "}
               <strong className="text-slate-200">
                 {maxAllowed === 0
                   ? "Prohibida (0)"

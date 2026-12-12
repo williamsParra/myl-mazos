@@ -1,5 +1,10 @@
 import { pool } from "../db/pool.js";
+import { normalizeCardName } from "../domain/cardClassifier.js";
 import type { BanlistMetaDTO, BanStatus, CardDTO, EditionDTO, LookupItem } from "../types/domain.js";
+
+function escapeLikePattern(input: string): string {
+  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 
 export interface CardQueryFilters {
   q?: string;
@@ -199,11 +204,11 @@ export async function getCatalogMeta(): Promise<{
       HAVING COUNT(c.id) > 0
       ORDER BY rar.id ASC
     `),
-    pool.query<{ subtypes: string }>(`
-      SELECT DISTINCT subtypes
-      FROM cards
-      WHERE subtypes != ''
-      ORDER BY subtypes ASC
+    pool.query<{ subtype: string }>(`
+      SELECT DISTINCT TRIM(st) AS subtype
+      FROM cards, unnest(string_to_array(subtypes, ',')) AS st
+      WHERE subtypes != '' AND TRIM(st) != ''
+      ORDER BY subtype ASC
     `),
     pool.query<{ value: BanlistMetaDTO }>(`
       SELECT value FROM sync_metadata WHERE key = 'banlist_meta'
@@ -238,7 +243,7 @@ export async function getCatalogMeta(): Promise<{
       name: row.name,
       cardCount: Number.parseInt(row.card_count, 10),
     })),
-    subtypes: subtypesRes.rows.map((r) => r.subtypes),
+    subtypes: subtypesRes.rows.map((r) => r.subtype),
     banlistMeta: banMetaRes.rows[0]?.value ?? null,
   };
 }
@@ -253,10 +258,13 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   };
 
   if (filters.q && filters.q.trim().length > 0) {
-    const pattern = `%${filters.q.trim()}%`;
+    const rawTrimmed = filters.q.trim();
+    const pattern = `%${escapeLikePattern(rawTrimmed)}%`;
+    const normPattern = `%${escapeLikePattern(normalizeCardName(rawTrimmed))}%`;
     const p1 = pushParam(pattern);
+    const p2 = pushParam(normPattern);
     conditions.push(
-      `(c.name ILIKE ${p1} OR c.normalized_name ILIKE ${p1} OR c.ability ILIKE ${p1} OR c.subtypes ILIKE ${p1})`,
+      `(c.name ILIKE ${p1} ESCAPE '\\' OR c.normalized_name ILIKE ${p2} ESCAPE '\\' OR c.ability ILIKE ${p1} ESCAPE '\\' OR c.subtypes ILIKE ${p1} ESCAPE '\\')`,
     );
   }
 
@@ -281,8 +289,10 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   }
 
   if (filters.subtype) {
-    const p = pushParam(filters.subtype);
-    conditions.push(`LOWER(c.subtypes) = LOWER(${p})`);
+    const p = pushParam(filters.subtype.trim().toLowerCase());
+    conditions.push(
+      `EXISTS (SELECT 1 FROM unnest(string_to_array(LOWER(c.subtypes), ',')) AS st WHERE TRIM(st) = ${p})`,
+    );
   }
 
   if (filters.banStatus) {

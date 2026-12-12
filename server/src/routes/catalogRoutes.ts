@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getCatalogMeta, queryCards } from "../repositories/cardRepository.js";
-import { syncEspadaSagradaCatalog } from "../services/syncService.js";
+import { syncPrimerBloqueCatalog } from "../services/syncService.js";
 
 export const catalogRouter = Router();
 
@@ -52,10 +52,25 @@ catalogRouter.get("/cards", async (req, res, next) => {
   }
 });
 
+const syncBodySchema = z
+  .object({
+    offline: z.boolean().optional().default(false),
+  })
+  .default({ offline: false });
+
 catalogRouter.post("/sync", async (req, res, next) => {
   try {
-    const preferSnapshot = Boolean(req.body?.offline);
-    const report = await syncEspadaSagradaCatalog({ preferSnapshot });
+    // Bloquear formularios HTML cross-site (CSRF simple sin preflight)
+    if (req.headers["content-type"] && !req.is("application/json")) {
+      res.status(415).json({ error: "Content-Type debe ser application/json" });
+      return;
+    }
+    const parsed = syncBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Parámetros de sincronización inválidos" });
+      return;
+    }
+    const report = await syncPrimerBloqueCatalog({ preferSnapshot: parsed.data.offline });
     res.json(report);
   } catch (err) {
     next(err);

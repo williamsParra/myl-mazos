@@ -1,6 +1,6 @@
 export type BanStatus = "legal" | "banned" | "limited-1" | "limited-2" | "special-6";
 
-export type DeckFormatMode = "racial-edicion" | "libre";
+export type DeckFormatMode = "racial-edicion" | "racial-libre" | "libre";
 
 export interface EditionDTO {
   id: number;
@@ -87,6 +87,7 @@ export interface DeckValidationIssue {
     | "BANNED_CARD"
     | "MIN_ALLIES_NOT_MET"
     | "MIXED_ALLY_RACES"
+    | "SUPPORT_EDITION_MISMATCH"
     | "INVALID_QUANTITY"
     | "MISSING_GOLD"
     | "HIGH_GOLD_RATIO"
@@ -105,6 +106,7 @@ export interface DeckValidationResult {
   requiredCards: number;
   allyCount: number;
   detectedRaces: string[];
+  detectedEditionSlug?: string | null;
   issues: DeckValidationIssue[];
 }
 
@@ -183,11 +185,24 @@ export interface ImportTextResult {
   unmatched: Array<{ lineNumber: number; rawLine: string; reason: string }>;
 }
 
+export function isTarFormat(format: DeckFormatMode): boolean {
+  return format === "racial-edicion" || format === "racial-libre";
+}
+
+export function getFormatLabel(format: DeckFormatMode): string {
+  if (format === "racial-edicion") return "Racial Edición (TAR)";
+  if (format === "racial-libre") return "Racial Libre (TAR)";
+  return "Primer Bloque Libre";
+}
+
+const KEYWORD_MERCENARIO_FLAG = 65536;
+
 export function getEffectiveMaxCopies(card: CardDTO, format: DeckFormatMode): number {
-  if (format === "racial-edicion") {
+  if (isTarFormat(format)) {
     return card.maxCopies;
   }
-  if (card.isBasicGold) return 50;
+  const isMercenary = (card.keywordsMask & KEYWORD_MERCENARIO_FLAG) === KEYWORD_MERCENARIO_FLAG;
+  if (card.isBasicGold || isMercenary) return 50;
   if (card.banStatus === "special-6") return 6;
   if (card.isUnique) return 1;
   return 3;

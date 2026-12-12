@@ -357,3 +357,46 @@ test("emite warnings de Oro sin invalidar el mazo", () => {
   assert.ok(highGold.issues.some((item) => item.code === "HIGH_GOLD_RATIO"));
   assert.ok(highGold.issues.every((item) => item.severity === "warning"));
 });
+
+test("valida soporte de misma edición en racial-edicion y permite soporte cruzado en racial-libre", () => {
+  const deck = buildRacialDeck();
+  // Reemplazar 1 Talismán de Espada Sagrada por un Talismán de Helénica
+  const helenicaSupport: DeckCardEntry = {
+    card: {
+      ...deck[0]!.card,
+      id: 9001,
+      name: "Caminar las Estrellas",
+      normalizedName: "caminar las estrellas",
+      editionId: 20,
+      editionSlug: "helenica",
+      editionTitle: "Helénica",
+      typeId: 2,
+      typeSlug: "talisman",
+      typeName: "Talismán",
+      raceId: 0,
+      raceSlug: "noraza",
+      raceName: "Sin Raza",
+      isBasicGold: false,
+      banStatus: "legal",
+      maxCopies: 3,
+    },
+    quantity: 1,
+  };
+  deck[0]!.quantity = 2; // bajar a 2 copias para mantener 50 exactas
+  deck.push(helenicaSupport);
+
+  const racialEdicion = validatePrimerBloqueDeck(deck, "racial-edicion");
+  assert.equal(racialEdicion.isValid, false);
+  assert.equal(racialEdicion.detectedEditionSlug, "espada-sagrada");
+  const mismatch = racialEdicion.issues.find((i) => i.code === "SUPPORT_EDITION_MISMATCH");
+  assert.ok(mismatch);
+  assert.equal(mismatch.cardName, "Caminar las Estrellas");
+
+  // En racial-libre se permite soporte de otra edición PB manteniendo la banlist TAR y mono-raza
+  const racialLibre = validatePrimerBloqueDeck(deck, "racial-libre");
+  assert.equal(racialLibre.isValid, true);
+  assert.equal(
+    racialLibre.issues.some((i) => i.code === "SUPPORT_EDITION_MISMATCH"),
+    false,
+  );
+});

@@ -1,6 +1,12 @@
 export type BanStatus = "legal" | "banned" | "limited-1" | "limited-2" | "special-6";
 
-export type DeckFormatMode = "racial-edicion" | "libre";
+export type DeckFormatMode = "racial-edicion" | "racial-libre" | "libre";
+
+export type PrimerBloqueEditionSlug =
+  | "espada-sagrada"
+  | "helenica"
+  | "hijos-de-daana"
+  | "dominios-de-ra";
 
 export interface EditionDTO {
   id: number;
@@ -85,6 +91,7 @@ export interface DeckValidationIssue {
     | "BANNED_CARD"
     | "MIN_ALLIES_NOT_MET"
     | "MIXED_ALLY_RACES"
+    | "SUPPORT_EDITION_MISMATCH"
     | "INVALID_QUANTITY"
     | "MISSING_GOLD"
     | "HIGH_GOLD_RATIO"
@@ -103,6 +110,7 @@ export interface DeckValidationResult {
   requiredCards: number;
   allyCount: number;
   detectedRaces: string[];
+  detectedEditionSlug?: string | null;
   issues: DeckValidationIssue[];
 }
 

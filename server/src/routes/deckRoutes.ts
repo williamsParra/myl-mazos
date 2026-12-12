@@ -20,7 +20,7 @@ import type { DeckCardEntry, DeckDetailDTO, DeckFormatMode } from "../types/doma
 export const deckRouter = Router();
 
 const uuidSchema = z.string().uuid();
-const formatSchema = z.enum(["racial-edicion", "libre"]).default("racial-edicion");
+const formatSchema = z.enum(["racial-edicion", "racial-libre", "libre"]).default("racial-edicion");
 
 const cardItemSchema = z.object({
   cardId: z.number().int().positive(),
@@ -78,7 +78,8 @@ async function resolveCardEntries(
 }
 
 function normalizeFormat(raw: string): DeckFormatMode {
-  return raw === "libre" ? "libre" : "racial-edicion";
+  if (raw === "libre" || raw === "racial-libre") return raw;
+  return "racial-edicion";
 }
 
 function enrichDeckRecord(record: StoredDeckRecord): DeckDetailDTO {

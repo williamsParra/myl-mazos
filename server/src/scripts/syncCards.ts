@@ -1,13 +1,15 @@
 import { runMigrations } from "../db/migrate.js";
 import { closePool } from "../db/pool.js";
-import { syncEspadaSagradaCatalog } from "../services/syncService.js";
+import { syncPrimerBloqueCatalog } from "../services/syncService.js";
 
 async function main(): Promise<void> {
   const preferSnapshot = process.argv.includes("--offline");
   await runMigrations();
 
-  console.log("Sincronizando catálogo canónico Espada Sagrada (Reiko PBX + LPB 4.0 + CRPB26 + Banlist TAR/DAR)...");
-  const report = await syncEspadaSagradaCatalog({ preferSnapshot });
+  console.log(
+    "Sincronizando catálogo completo Primer Bloque Dic 2026 (Reiko PBX + LPB 4.0 + ElMeta 2025/2026 + CRPB26 + Banlist TAR/DAR 4 ediciones)...",
+  );
+  const report = await syncPrimerBloqueCatalog({ preferSnapshot });
 
   for (const ed of report.editions) {
     console.log(`  - [${ed.source}] ${ed.title} (${ed.slug}): ${ed.cardsSynced} cartas`);

@@ -19,6 +19,7 @@ import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
 import {
   getEffectiveMaxCopies,
+  getFormatLabel,
   type CardDTO,
   type CatalogMetaResponse,
   type DeckCardEntry,
@@ -27,6 +28,13 @@ import {
   type DeckSummaryDTO,
   type DeckValidationResult,
 } from "./types/myl";
+
+const RACES_BY_EDITION: Record<string, Set<string>> = {
+  "espada-sagrada": new Set(["caballero", "dragon", "faerie"]),
+  helenica: new Set(["heroe", "olimpico", "titan"]),
+  "hijos-de-daana": new Set(["defensor", "desafiante", "sombra"]),
+  "dominios-de-ra": new Set(["eterno", "faraon", "sacerdote"]),
+};
 
 export function App() {
   const [meta, setMeta] = useState<CatalogMetaResponse | null>(null);
@@ -43,14 +51,14 @@ export function App() {
   const [typeFilter, setTypeFilter] = useState("");
   const [raceFilter, setRaceFilter] = useState("");
   const [costFilter, setCostFilter] = useState("");
-  const [onlyDraco, setOnlyDraco] = useState(false);
+  const [subtypeFilter, setSubtypeFilter] = useState("");
   const [hideBanned, setHideBanned] = useState(false);
   const [onlyReworks, setOnlyReworks] = useState(false);
 
   // Estado del constructor de mazos
   const [savedDecks, setSavedDecks] = useState<DeckSummaryDTO[]>([]);
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null);
-  const [deckName, setDeckName] = useState("Nuevo Mazo Espada Sagrada");
+  const [deckName, setDeckName] = useState("Nuevo Mazo Primer Bloque");
   const [deckDescription, setDeckDescription] = useState("");
   const [format, setFormat] = useState<DeckFormatMode>("racial-edicion");
   const [deckEntries, setDeckEntries] = useState<DeckCardEntry[]>([]);
@@ -111,7 +119,7 @@ export function App() {
             type: typeFilter || undefined,
             race: raceFilter || undefined,
             cost: costFilter || undefined,
-            subtype: onlyDraco ? "Draco" : undefined,
+            subtype: subtypeFilter || undefined,
             hideBanned: hideBanned || undefined,
             onlyReworks: onlyReworks || undefined,
             page,
@@ -141,11 +149,11 @@ export function App() {
       debouncedQuery,
       editionFilter,
       hideBanned,
-      onlyDraco,
       onlyReworks,
       page,
       raceFilter,
       showToast,
+      subtypeFilter,
       typeFilter,
     ],
   );
@@ -189,7 +197,7 @@ export function App() {
     (card: CardDTO) => {
       const maxAllowed = getEffectiveMaxCopies(card, format);
       if (maxAllowed === 0) {
-        showToast("error", `"${card.name}" está prohibida en Racial Edición (TAR/DAR).`);
+        showToast("error", `"${card.name}" está prohibida en ${getFormatLabel(format)}.`);
         return;
       }
       setDeckEntries((prev) => {
@@ -221,7 +229,11 @@ export function App() {
         setActiveDeckId(detail.id);
         setDeckName(detail.name);
         setDeckDescription(detail.description);
-        setFormat(detail.format === "libre" ? "libre" : "racial-edicion");
+        setFormat(
+          detail.format === "libre" || detail.format === "racial-libre"
+            ? detail.format
+            : "racial-edicion",
+        );
         setDeckEntries(detail.cards);
         setValidation(detail.validation);
         setStats(detail.stats);
@@ -234,7 +246,7 @@ export function App() {
 
   const handleNewDeck = useCallback(() => {
     setActiveDeckId(null);
-    setDeckName("Nuevo Mazo Espada Sagrada");
+    setDeckName("Nuevo Mazo Primer Bloque");
     setDeckDescription("");
     setDeckEntries([]);
   }, []);
@@ -270,6 +282,7 @@ export function App() {
 
   const handleDeleteDeck = useCallback(async () => {
     if (!activeDeckId) return;
+    if (!window.confirm(`¿Eliminar el mazo "${deckName}" de PostgreSQL?`)) return;
     try {
       await mylApi.deleteDeck(activeDeckId);
       handleNewDeck();
@@ -279,30 +292,38 @@ export function App() {
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "No se pudo eliminar el mazo");
     }
-  }, [activeDeckId, handleNewDeck, showToast]);
+  }, [activeDeckId, deckName, handleNewDeck, showToast]);
 
   const handleSyncCatalog = useCallback(async () => {
     setSyncing(true);
     try {
       const report = await mylApi.syncCatalog(false);
       setInspectedCard(null);
+      setPage(1);
       await Promise.all([loadMetaAndDecks(), loadCards()]);
       if (activeDeckId) {
         const refreshed = await mylApi.getDeck(activeDeckId);
         setDeckEntries(refreshed.cards);
         setValidation(refreshed.validation);
         setStats(refreshed.stats);
+      } else if (deckEntries.length > 0) {
+        // Re-vincular mazo en memoria sin guardar contra los CardDTO actualizados
+        const textList = deckEntries.map((e) => `${e.quantity} ${e.card.name}`).join("\n");
+        const remapped = await mylApi.importDeckText(textList);
+        if (remapped.matched.length > 0) {
+          setDeckEntries(remapped.matched);
+        }
       }
       showToast(
         "ok",
-        `Catálogo v2 actualizado: ${report.totalCardsSynced} cartas canónicas y ${report.banlist.rulesCount} reglas TAR/DAR.`,
+        `Catálogo Primer Bloque actualizado: ${report.totalCardsSynced} cartas canónicas y ${report.banlist.rulesCount} reglas TAR/DAR.`,
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Error al sincronizar catálogo");
     } finally {
       setSyncing(false);
     }
-  }, [activeDeckId, loadCards, loadMetaAndDecks, showToast]);
+  }, [activeDeckId, deckEntries, loadCards, loadMetaAndDecks, showToast]);
 
   const handleOpenExport = useCallback(async () => {
     try {
@@ -341,7 +362,7 @@ export function App() {
     setTypeFilter("");
     setRaceFilter("");
     setCostFilter("");
-    setOnlyDraco(false);
+    setSubtypeFilter("");
     setHideBanned(false);
     setOnlyReworks(false);
     setPage(1);
@@ -353,10 +374,18 @@ export function App() {
       typeFilter ||
       raceFilter ||
       costFilter ||
-      onlyDraco ||
+      subtypeFilter ||
       hideBanned ||
       onlyReworks,
   );
+
+  const visibleRaces = useMemo(() => {
+    const allRaces = meta?.races ?? [];
+    if (!editionFilter) return allRaces;
+    const allowed = RACES_BY_EDITION[editionFilter];
+    if (!allowed) return allRaces;
+    return allRaces.filter((r) => allowed.has(r.slug));
+  }, [editionFilter, meta?.races]);
 
   const banlistDateLabel = meta?.banlistMeta?.updatedAt
     ? new Date(meta.banlistMeta.updatedAt).toLocaleDateString("es-CL")
@@ -373,10 +402,10 @@ export function App() {
             </div>
             <div>
               <h1 className="font-display text-lg font-bold tracking-wide text-amber-300 sm:text-xl">
-                Espada Sagrada · Deckbuilder
+                Primer Bloque · Deckbuilder
               </h1>
               <p className="text-xs text-slate-400">
-                Primer Bloque · Catálogo canónico con Reworks, Kit Draco & Colección Racial 2026
+                Espada Sagrada · Helénica · Hijos de Daana · Dominios de Ra · Actualizado Dic 2026
               </p>
             </div>
           </div>
@@ -432,6 +461,46 @@ export function App() {
       {/* Main layout */}
       <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-[1fr_390px]">
         <section className="space-y-4">
+          {/* Pestañas rápidas de las 4 ediciones de Primer Bloque */}
+          {meta && meta.editions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditionFilter("");
+                  setPage(1);
+                }}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  editionFilter === ""
+                    ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                    : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                }`}
+              >
+                Todo Primer Bloque ({meta.editions.reduce((s, e) => s + e.cardCount, 0)})
+              </button>
+              {meta.editions.map((ed) => (
+                <button
+                  key={ed.slug}
+                  type="button"
+                  onClick={() => {
+                    setEditionFilter(ed.slug);
+                    if (raceFilter && !RACES_BY_EDITION[ed.slug]?.has(raceFilter)) {
+                      setRaceFilter("");
+                    }
+                    setPage(1);
+                  }}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    editionFilter === ed.slug
+                      ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                      : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                  }`}
+                >
+                  {ed.title} <span className="tabular-nums opacity-75">({ed.cardCount})</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Barra de filtros */}
           <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-6">
@@ -441,7 +510,7 @@ export function App() {
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Buscar por nombre, Draco o habilidad..."
+                  placeholder="Buscar por nombre (ej. Espina de Serpiente), arquetipo o habilidad..."
                   className="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
@@ -449,12 +518,16 @@ export function App() {
               <select
                 value={editionFilter}
                 onChange={(e) => {
-                  setEditionFilter(e.target.value);
+                  const nextEd = e.target.value;
+                  setEditionFilter(nextEd);
+                  if (nextEd && raceFilter && !RACES_BY_EDITION[nextEd]?.has(raceFilter)) {
+                    setRaceFilter("");
+                  }
                   setPage(1);
                 }}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
               >
-                <option value="">Todas las fuentes ({meta?.editions.length ?? 0})</option>
+                <option value="">Todas las ediciones ({meta?.editions.length ?? 0})</option>
                 {meta?.editions.map((ed) => (
                   <option key={ed.slug} value={ed.slug}>
                     {ed.title} ({ed.cardCount})
@@ -486,8 +559,10 @@ export function App() {
                 }}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
               >
-                <option value="">Razas Espada Sagrada</option>
-                {meta?.races.map((r) => (
+                <option value="">
+                  {editionFilter ? "Razas del bloque" : `Todas las razas (${visibleRaces.length})`}
+                </option>
+                {visibleRaces.map((r) => (
                   <option key={r.slug} value={r.slug}>
                     {r.name} {r.cardCount !== undefined ? `(${r.cardCount})` : ""}
                   </option>
@@ -512,24 +587,29 @@ export function App() {
               </select>
             </div>
 
-            {/* Filtros rápidos (Draco / Reworks / Ocultar prohibidas) */}
+            {/* Filtros rápidos (Arquetipos / Reworks / Ocultar prohibidas) */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlyDraco((v) => !v);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    onlyDraco
-                      ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
-                  }`}
-                >
-                  <Flame className="h-3.5 w-3.5 text-amber-400" />
-                  Solo Draco
-                </button>
+                {(meta?.subtypes?.length ? meta.subtypes : ["Draco", "Sir", "Goblin", "Amazona", "Musa", "Minotauro"]).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setSubtypeFilter((prev) => (prev === st ? "" : st));
+                        setPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                        subtypeFilter === st
+                          ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                          : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                      }`}
+                    >
+                      <Flame className="h-3 w-3 text-amber-400" />
+                      {st}
+                    </button>
+                  ),
+                )}
                 <button
                   type="button"
                   onClick={() => {

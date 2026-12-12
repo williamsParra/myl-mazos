@@ -1,5 +1,5 @@
 import { Ban, Flame, Info, Minus, Plus, Shield, Sparkles } from "lucide-react";
-import { getEffectiveMaxCopies, type CardDTO, type DeckFormatMode } from "../types/myl";
+import { getEffectiveMaxCopies, isTarFormat, type CardDTO, type DeckFormatMode } from "../types/myl";
 
 interface CardGridProps {
   cards: CardDTO[];
@@ -40,7 +40,7 @@ export function CardGrid({
           No se encontraron cartas con esos filtros.
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          Prueba limpiar los filtros o sincronizar el catálogo actualizado de Espada Sagrada.
+          Prueba limpiar los filtros o sincronizar el catálogo actualizado de Primer Bloque.
         </p>
       </div>
     );
@@ -52,7 +52,7 @@ export function CardGrid({
         const qty = deckQuantities.get(card.id) ?? 0;
         const maxAllowed = getEffectiveMaxCopies(card, format);
         const isBannedInFormat =
-          format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0);
+          isTarFormat(format) && (card.banStatus === "banned" || card.maxCopies === 0);
         const atLimit = isBannedInFormat || qty >= maxAllowed;
 
         return (
@@ -111,18 +111,18 @@ export function CardGrid({
 
               {/* Badges TAR/DAR & Rework */}
               <div className="absolute left-2 top-2 flex flex-col gap-1">
-                {format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0) && (
+                {isTarFormat(format) && (card.banStatus === "banned" || card.maxCopies === 0) && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-rose-400/60 bg-rose-950/95 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-rose-200 shadow">
                     <Ban className="h-3 w-3" />
                     PROHIBIDA
                   </span>
                 )}
-                {format === "racial-edicion" && card.banStatus === "limited-1" && (
+                {isTarFormat(format) && card.banStatus === "limited-1" && (
                   <span className="rounded-md border border-orange-400/60 bg-orange-950/95 px-1.5 py-0.5 text-[10px] font-bold text-orange-200 shadow">
                     TAR · MÁX 1
                   </span>
                 )}
-                {format === "racial-edicion" && card.banStatus === "limited-2" && (
+                {isTarFormat(format) && card.banStatus === "limited-2" && (
                   <span className="rounded-md border border-amber-400/60 bg-amber-950/95 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 shadow">
                     TAR · MÁX 2
                   </span>
@@ -159,17 +159,13 @@ export function CardGrid({
                   {card.name}
                 </h3>
                 <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400">
-                  {card.subtypes === "Draco" && (
+                  {card.subtypes && (
                     <Flame className="h-3 w-3 shrink-0 text-amber-400" />
                   )}
                   <span className="line-clamp-1">
                     {card.raceSlug !== "noraza" ? card.raceName : card.typeName}
                     {" · "}
-                    {card.editionSlug === "crpb-2026"
-                      ? "CRPB 2026"
-                      : card.editionSlug === "lpb_4.0"
-                        ? "LPB 4.0"
-                        : "Espada Sagrada"}
+                    {card.editionTitle}
                   </span>
                 </p>
               </div>

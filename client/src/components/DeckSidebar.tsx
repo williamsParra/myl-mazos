@@ -14,6 +14,8 @@ import {
 import { useState } from "react";
 import {
   getEffectiveMaxCopies,
+  getFormatLabel,
+  isTarFormat,
   type CardDTO,
   type DeckCardEntry,
   type DeckFormatMode,
@@ -118,29 +120,43 @@ export function DeckSidebar({
       </div>
 
       {/* Selector de modalidad de reglas TAR/DAR */}
-      <div className="grid grid-cols-2 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px] font-semibold">
+      <div className="grid grid-cols-3 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px] font-semibold">
         <button
           type="button"
           onClick={() => onFormatChange("racial-edicion")}
+          title="Banlist TAR + Mono-raza (16+) + Soporte de la misma edición"
           className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 transition ${
             format === "racial-edicion"
               ? "bg-amber-500/20 text-amber-300"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          <ShieldAlert className="h-3.5 w-3.5" />
-          Racial Edición (TAR)
+          <ShieldAlert className="h-3 w-3 shrink-0" />
+          R. Edición
+        </button>
+        <button
+          type="button"
+          onClick={() => onFormatChange("racial-libre")}
+          title="Banlist TAR + Mono-raza (16+) + Soporte de cualquier edición PB"
+          className={`rounded-md py-1.5 transition ${
+            format === "racial-libre"
+              ? "bg-cyan-500/20 text-cyan-300"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          R. Libre
         </button>
         <button
           type="button"
           onClick={() => onFormatChange("libre")}
+          title="Primer Bloque sin banlist ni restricción racial"
           className={`rounded-md py-1.5 transition ${
             format === "libre"
               ? "bg-slate-800 text-slate-100"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          Primer Bloque Libre
+          PB Libre
         </button>
       </div>
 
@@ -166,7 +182,7 @@ export function DeckSidebar({
       <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
         <div className="flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-300">
-            Mazo Castillo ({format === "racial-edicion" ? "Racial Edición" : "Libre"})
+            Mazo Castillo ({getFormatLabel(format)})
           </span>
           <span
             className={`font-bold tabular-nums ${
@@ -193,7 +209,7 @@ export function DeckSidebar({
           />
         </div>
 
-        {validation && validation.format === format && format === "racial-edicion" && (
+        {validation && validation.format === format && isTarFormat(format) && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>
               Aliados:{" "}
@@ -226,7 +242,7 @@ export function DeckSidebar({
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>
-                  Mazo legal en {format === "racial-edicion" ? "Racial Edición (TAR/DAR)" : "Libre"}.
+                  Mazo legal en {getFormatLabel(format)}.
                 </span>
               </div>
             ) : null}
@@ -336,7 +352,7 @@ export function DeckSidebar({
                 {group.items.map((entry) => {
                   const maxAllowed = getEffectiveMaxCopies(entry.card, format);
                   const isBanned =
-                    format === "racial-edicion" &&
+                    isTarFormat(format) &&
                     (entry.card.banStatus === "banned" || entry.card.maxCopies === 0);
                   return (
                     <li

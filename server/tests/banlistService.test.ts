@@ -4,8 +4,12 @@ import {
   decodeHtmlText,
   normalizeBanlistKey,
   parseOfficialEspadaSagradaBanlistHtml,
+  parseOfficialPrimerBloqueBanlistHtml,
 } from "../src/services/banlistService.js";
-import { parseReikoCardsJsStatic } from "../src/services/syncService.js";
+import {
+  detectPrimerBloqueSubtypes,
+  parseReikoCardsJsStatic,
+} from "../src/services/syncService.js";
 
 test("parseOfficialEspadaSagradaBanlistHtml extrae Prohibidas, Limitadas a 1 y a 2 por encabezado semántico", () => {
   const sampleHtml = `
@@ -64,4 +68,47 @@ const CARDS = [
   assert.equal(parsed[0]!.isRework, true);
   assert.equal(parsed[1]!.name, "Juglares");
   assert.equal(parsed[1]!.race, null);
+});
+
+test("parseOfficialPrimerBloqueBanlistHtml parsea las 4 ediciones PB y separa celdas multilínea con <br>", () => {
+  const sampleHtml = `
+    <h3>Cartas Prohibidas</h3>
+    <table>
+      <tr><th>Espada Sagrada</th><th>Helénica</th><th>Hijos de Daana</th><th>Dominios de Ra</th></tr>
+      <tr><td>Juglares</td><td>Marco Antonio</td><td>Kobold</td><td>Beni Hassam</td></tr>
+    </table>
+    <h3>Cartas Limitadas a 1 copia</h3>
+    <table>
+      <tr><th>Espada Sagrada</th><th>Helénica</th><th>Hijos de Daana</th><th>Dominios de Ra</th></tr>
+      <tr><td>Dama del Lago</td><td>La Iliada</td><td>Berserker</td><td>Mineros de Lapislazuli<br>Flechas de Lava</td></tr>
+    </table>
+    <h3>Cartas Limitadas a 2 copias</h3>
+    <table>
+      <tr><th>Espada Sagrada</th><th>Helénica</th><th>Hijos de Daana</th><th>Dominios de Ra</th></tr>
+      <tr><td>Melchor</td><td>Afrodita</td><td>Conand</td><td>Montuhopet II</td></tr>
+    </table>
+  `;
+
+  const rules = parseOfficialPrimerBloqueBanlistHtml(sampleHtml);
+  const byKey = new Map(rules.map((r) => [r.normalizedName, r]));
+
+  assert.equal(byKey.get(normalizeBanlistKey("Juglares"))?.editionScope, "espada-sagrada");
+  assert.equal(byKey.get(normalizeBanlistKey("Marco Antonio"))?.editionScope, "helenica");
+  assert.equal(byKey.get(normalizeBanlistKey("Kobold"))?.editionScope, "hijos-de-daana");
+  assert.equal(byKey.get(normalizeBanlistKey("Beni Hassam"))?.editionScope, "dominios-de-ra");
+  // Alias Berserker -> Berserk y split <br> en Dominios de Ra
+  assert.equal(byKey.get(normalizeBanlistKey("Berserk"))?.banStatus, "limited-1");
+  assert.equal(byKey.get(normalizeBanlistKey("Mineros de Lapislázuli"))?.banStatus, "limited-1");
+  assert.equal(byKey.get(normalizeBanlistKey("Flechas de Lava"))?.banStatus, "limited-1");
+  assert.equal(byKey.get(normalizeBanlistKey("Melchor"))?.banStatus, "limited-2");
+  assert.equal(byKey.get(normalizeBanlistKey("Montuhopet II"))?.banStatus, "limited-2");
+});
+
+test("detectPrimerBloqueSubtypes identifica los 6 arquetipos oficiales PB 2026", () => {
+  assert.equal(detectPrimerBloqueSubtypes("Draco de Inverness", ""), "Draco");
+  assert.equal(detectPrimerBloqueSubtypes("Sir Tor", "Junto a 2 o más Aliados Sir"), "Sir");
+  assert.equal(detectPrimerBloqueSubtypes("Goblin Berserker", "Destierra cartas Goblin"), "Goblin");
+  assert.equal(detectPrimerBloqueSubtypes("Telestris, la Amazona", ""), "Amazona");
+  assert.equal(detectPrimerBloqueSubtypes("Musa Urania", "Todos los Aliados Musa"), "Musa");
+  assert.equal(detectPrimerBloqueSubtypes("Minotauro del Hades", ""), "Minotauro");
 });

@@ -40,7 +40,10 @@ export async function listDecks(): Promise<DeckSummaryDTO[]> {
     id: row.id,
     name: row.name,
     description: row.description,
-    format: row.format === "libre" ? "libre" : "racial-edicion",
+    format:
+      row.format === "libre" || row.format === "racial-libre"
+        ? row.format
+        : "racial-edicion",
     totalCards: Number.parseInt(row.total_cards, 10),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
