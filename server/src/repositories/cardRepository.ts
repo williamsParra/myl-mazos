@@ -1,0 +1,290 @@
+import { pool } from "../db/pool.js";
+import type { CardDTO, EditionDTO, LookupItem } from "../types/domain.js";
+
+export interface CardQueryFilters {
+  q?: string;
+  edition?: string;
+  type?: string;
+  race?: string;
+  rarity?: string;
+  cost?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface CardsPage {
+  items: CardDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+interface CardRow {
+  id: number;
+  edid: string;
+  slug: string;
+  name: string;
+  normalized_name: string;
+  edition_id: number;
+  edition_slug: string;
+  edition_title: string;
+  type_id: number;
+  type_slug: string;
+  type_name: string;
+  race_id: number;
+  race_slug: string;
+  race_name: string;
+  rarity_id: number;
+  rarity_slug: string;
+  rarity_name: string;
+  cost: number | null;
+  damage: number | null;
+  ability: string;
+  flavour: string;
+  keywords_mask: number;
+  is_unique: boolean;
+  is_basic_gold: boolean;
+  max_copies: number;
+  image_url: string;
+}
+
+const CARD_SELECT_SQL = `
+  SELECT
+    c.id,
+    c.edid,
+    c.slug,
+    c.name,
+    c.normalized_name,
+    c.edition_id,
+    e.slug AS edition_slug,
+    e.title AS edition_title,
+    c.type_id,
+    t.slug AS type_slug,
+    t.name AS type_name,
+    c.race_id,
+    r.slug AS race_slug,
+    r.name AS race_name,
+    c.rarity_id,
+    rar.slug AS rarity_slug,
+    rar.name AS rarity_name,
+    c.cost,
+    c.damage,
+    c.ability,
+    c.flavour,
+    c.keywords_mask,
+    c.is_unique,
+    c.is_basic_gold,
+    c.max_copies,
+    c.image_url
+  FROM cards c
+  JOIN editions e ON e.id = c.edition_id
+  JOIN card_types t ON t.id = c.type_id
+  JOIN races r ON r.id = c.race_id
+  JOIN rarities rar ON rar.id = c.rarity_id
+`;
+
+function mapCardRow(row: CardRow): CardDTO {
+  return {
+    id: row.id,
+    edid: row.edid,
+    slug: row.slug,
+    name: row.name,
+    normalizedName: row.normalized_name,
+    editionId: row.edition_id,
+    editionSlug: row.edition_slug,
+    editionTitle: row.edition_title,
+    typeId: row.type_id,
+    typeSlug: row.type_slug,
+    typeName: row.type_name,
+    raceId: row.race_id,
+    raceSlug: row.race_slug,
+    raceName: row.race_name,
+    rarityId: row.rarity_id,
+    raritySlug: row.rarity_slug,
+    rarityName: row.rarity_name,
+    cost: row.cost,
+    damage: row.damage,
+    ability: row.ability,
+    flavour: row.flavour,
+    keywordsMask: row.keywords_mask,
+    isUnique: row.is_unique,
+    isBasicGold: row.is_basic_gold,
+    maxCopies: row.max_copies,
+    imageUrl: row.image_url,
+  };
+}
+
+export async function getCatalogMeta(): Promise<{
+  editions: EditionDTO[];
+  types: LookupItem[];
+  races: LookupItem[];
+  rarities: LookupItem[];
+}> {
+  const [editionsRes, typesRes, racesRes, raritiesRes] = await Promise.all([
+    pool.query<{
+      id: number;
+      slug: string;
+      title: string;
+      image_url: string | null;
+      release_date: string | null;
+      synced_at: Date;
+      card_count: string;
+    }>(`
+      SELECT
+        e.id,
+        e.slug,
+        e.title,
+        e.image_url,
+        e.release_date,
+        e.synced_at,
+        COUNT(c.id)::text AS card_count
+      FROM editions e
+      LEFT JOIN cards c ON c.edition_id = e.id
+      GROUP BY e.id
+      ORDER BY e.id ASC
+    `),
+    pool.query<LookupItem>("SELECT id, slug, name FROM card_types ORDER BY id ASC"),
+    pool.query<LookupItem>("SELECT id, slug, name FROM races ORDER BY name ASC"),
+    pool.query<LookupItem>("SELECT id, slug, name FROM rarities ORDER BY id ASC"),
+  ]);
+
+  return {
+    editions: editionsRes.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      imageUrl: row.image_url,
+      releaseDate: row.release_date,
+      syncedAt: row.synced_at.toISOString(),
+      cardCount: Number.parseInt(row.card_count, 10),
+    })),
+    types: typesRes.rows,
+    races: racesRes.rows,
+    rarities: raritiesRes.rows,
+  };
+}
+
+export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  const pushParam = (val: unknown): string => {
+    params.push(val);
+    return `$${params.length}`;
+  };
+
+  if (filters.q && filters.q.trim().length > 0) {
+    const pattern = `%${filters.q.trim()}%`;
+    const p1 = pushParam(pattern);
+    conditions.push(`(c.name ILIKE ${p1} OR c.normalized_name ILIKE ${p1} OR c.ability ILIKE ${p1})`);
+  }
+
+  if (filters.edition) {
+    const p = pushParam(filters.edition);
+    conditions.push(`e.slug = ${p}`);
+  }
+
+  if (filters.type) {
+    const p = pushParam(filters.type);
+    conditions.push(`t.slug = ${p}`);
+  }
+
+  if (filters.race) {
+    const p = pushParam(filters.race);
+    conditions.push(`r.slug = ${p}`);
+  }
+
+  if (filters.rarity) {
+    const p = pushParam(filters.rarity);
+    conditions.push(`rar.slug = ${p}`);
+  }
+
+  if (filters.cost !== undefined && filters.cost !== "") {
+    if (filters.cost === "6+") {
+      conditions.push("c.cost >= 6");
+    } else {
+      const parsedCost = Number.parseInt(filters.cost, 10);
+      if (!Number.isNaN(parsedCost)) {
+        const p = pushParam(parsedCost);
+        conditions.push(`c.cost = ${p}`);
+      }
+    }
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const page = Math.max(1, filters.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, filters.pageSize ?? 25));
+  const offset = (page - 1) * pageSize;
+
+  const countSql = `
+    SELECT COUNT(*)::text AS total
+    FROM cards c
+    JOIN editions e ON e.id = c.edition_id
+    JOIN card_types t ON t.id = c.type_id
+    JOIN races r ON r.id = c.race_id
+    JOIN rarities rar ON rar.id = c.rarity_id
+    ${whereClause}
+  `;
+
+  const countRes = await pool.query<{ total: string }>(countSql, params);
+  const total = Number.parseInt(countRes.rows[0]?.total ?? "0", 10);
+
+  const limitParam = pushParam(pageSize);
+  const offsetParam = pushParam(offset);
+
+  const listSql = `
+    ${CARD_SELECT_SQL}
+    ${whereClause}
+    ORDER BY e.id ASC, c.edid ASC, c.id ASC
+    LIMIT ${limitParam} OFFSET ${offsetParam}
+  `;
+
+  const listRes = await pool.query<CardRow>(listSql, params);
+
+  return {
+    items: listRes.rows.map(mapCardRow),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+export async function getCardsByIds(ids: number[]): Promise<Map<number, CardDTO>> {
+  if (ids.length === 0) return new Map();
+  const res = await pool.query<CardRow>(
+    `${CARD_SELECT_SQL} WHERE c.id = ANY($1::int[])`,
+    [ids],
+  );
+  const map = new Map<number, CardDTO>();
+  for (const row of res.rows) {
+    map.set(row.id, mapCardRow(row));
+  }
+  return map;
+}
+
+export async function findCardByNormalizedName(
+  normalizedName: string,
+  editionSlug?: string,
+): Promise<CardDTO | null> {
+  if (editionSlug) {
+    const exact = await pool.query<CardRow>(
+      `${CARD_SELECT_SQL}
+       WHERE c.normalized_name = $1 AND e.slug = $2
+       ORDER BY c.id ASC
+       LIMIT 1`,
+      [normalizedName, editionSlug],
+    );
+    if (exact.rows[0]) return mapCardRow(exact.rows[0]);
+  }
+
+  const fallback = await pool.query<CardRow>(
+    `${CARD_SELECT_SQL}
+     WHERE c.normalized_name = $1
+     ORDER BY e.id ASC, c.id ASC
+     LIMIT 1`,
+    [normalizedName],
+  );
+  return fallback.rows[0] ? mapCardRow(fallback.rows[0]) : null;
+}
