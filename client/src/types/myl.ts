@@ -27,6 +27,97 @@ export interface BanlistMetaDTO {
   limited2Count: number;
 }
 
+export type FunctionalRole =
+  | "destroy"
+  | "exile"
+  | "bounce_shuffle"
+  | "draw"
+  | "tutor"
+  | "gold_ramp"
+  | "buff"
+  | "debuff"
+  | "negate_cancel"
+  | "graveyard_recursion"
+  | "recycle_deck"
+  | "mill_opponent"
+  | "self_mill_discard"
+  | "sacrifice_outlet"
+  | "leave_trigger"
+  | "protection";
+
+export type TriggerType =
+  | "on_enter"
+  | "on_leave_or_destroy"
+  | "on_attack"
+  | "on_block_or_damage"
+  | "vigilia_activated"
+  | "response_war"
+  | "final_phase"
+  | "from_graveyard"
+  | "static_aura";
+
+export type ActivationCostType =
+  | "sac_ally_own"
+  | "exile_ally_own"
+  | "bounce_ally_own"
+  | "pay_gold"
+  | "discard_hand"
+  | "exile_graveyard"
+  | "self_mill"
+  | "exile_self"
+  | "shuffle_self"
+  | "require_tribal_only";
+
+export type KeywordTag =
+  | "imbloqueable"
+  | "furia"
+  | "indestructible"
+  | "indesterrable"
+  | "inafectable"
+  | "unico"
+  | "oro_inicial"
+  | "exhumar_cementerio";
+
+export type ZoneTag =
+  | "mano"
+  | "cementerio"
+  | "mazo_castillo"
+  | "destierro"
+  | "reserva_oros"
+  | "linea_ataque"
+  | "linea_defensa";
+
+export type SynergySignal =
+  | "leave_or_death_value"
+  | "sac_ally_outlet"
+  | "graveyard_fuel"
+  | "graveyard_payoff"
+  | "gold_ramp"
+  | "high_cost_finisher"
+  | "etb_value"
+  | "bounce_or_reanimate_ally"
+  | "tribal_board"
+  | "tribal_payoff"
+  | "card_draw_engine"
+  | "hand_discard_cost"
+  | "combat_evasion_or_haste"
+  | "combat_buff_or_attack_trigger"
+  | "weapon_synergy"
+  | "totem_synergy"
+  | "gold_synergy";
+
+export interface CardSemantics {
+  roles: FunctionalRole[];
+  triggers: TriggerType[];
+  activationCosts: ActivationCostType[];
+  keywords: KeywordTag[];
+  zones: ZoneTag[];
+  produces: SynergySignal[];
+  consumes: SynergySignal[];
+  referencedSubtypes: string[];
+  summary: string;
+}
+
 export interface CardDTO {
   id: number;
   edid: string;
@@ -61,6 +152,7 @@ export interface CardDTO {
   printings: string[];
   maxCopies: number;
   imageUrl: string;
+  semantics?: CardSemantics;
 }
 
 export interface DeckCardEntry {
@@ -183,6 +275,134 @@ export interface SyncReport {
 export interface ImportTextResult {
   matched: DeckCardEntry[];
   unmatched: Array<{ lineNumber: number; rawLine: string; reason: string }>;
+}
+
+export interface FunctionalRoleCardRef {
+  cardId: number;
+  name: string;
+  quantity: number;
+  typeName: string;
+  cost: number | null;
+}
+
+export interface FunctionalRoleBreakdown {
+  role: FunctionalRole;
+  label: string;
+  category: "removal" | "ventaja" | "combate" | "motor";
+  copies: number;
+  uniqueCards: number;
+  percentage: number;
+  cards: FunctionalRoleCardRef[];
+}
+
+export interface CostCurveSplitBucket {
+  cost: number;
+  label: string;
+  allies: number;
+  support: number;
+  total: number;
+}
+
+export interface GoldAnalysisBreakdown {
+  totalGold: number;
+  goldPercentage: number;
+  basicGold: number;
+  abilityGold: number;
+  oroInicialCount: number;
+  rampGoldCount: number;
+  drawGoldCount: number;
+  controlGoldCount: number;
+  recommendedRange: { min: number; max: number };
+}
+
+export interface CombatProfileMetrics {
+  allyCount: number;
+  averageAllyCost: number;
+  averageAllyStrength: number;
+  strengthToCostRatio: number;
+  unblockableCount: number;
+  hasteCount: number;
+  protectedCount: number;
+  lowCostAllies: number;
+  midCostAllies: number;
+  highCostAllies: number;
+}
+
+export interface OpeningHandProbability {
+  id: string;
+  label: string;
+  description: string;
+  poolCount: number;
+  probability: number;
+  status: "optimal" | "acceptable" | "warning";
+}
+
+export type TacticalArchetype = "Aggro" | "Midrange" | "Control" | "Ramp / Combo" | "Híbrido";
+
+export interface TacticalProfileResult {
+  archetype: TacticalArchetype;
+  confidence: number;
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+}
+
+export interface DeckDiagnosticItem {
+  id: string;
+  severity: "ok" | "info" | "warning";
+  title: string;
+  detail: string;
+  targetRoles?: FunctionalRole[];
+}
+
+export type SynergyCategory =
+  | "Sacrificio + Salida"
+  | "Motor de Cementerio"
+  | "Ramp + Finisher"
+  | "Repetir Entrada (ETB)"
+  | "Sinergia Tribal / Subtipo"
+  | "Combate y Evasión"
+  | "Soporte Especializado";
+
+export interface InternalSynergyPair {
+  cardA: { id: number; name: string; imageUrl: string; typeName: string; cost: number | null };
+  cardB: { id: number; name: string; imageUrl: string; typeName: string; cost: number | null };
+  category: SynergyCategory;
+  score: number;
+  signals: SynergySignal[];
+  explanation: string;
+}
+
+export interface CatalogRecommendation {
+  card: CardDTO;
+  score: number;
+  matchedDeckCards: string[];
+  fillsRoles: FunctionalRole[];
+  reasons: string[];
+}
+
+export interface DeckDeepAnalysisResult {
+  totalCards: number;
+  effectiveLibrarySize: number;
+  hasOroInicial: boolean;
+  detectedRaceSlug: string | null;
+  detectedRaceName: string | null;
+  detectedEditionSlug: string | null;
+  functionalBreakdown: FunctionalRoleBreakdown[];
+  costCurveSplit: CostCurveSplitBucket[];
+  goldAnalysis: GoldAnalysisBreakdown;
+  combatProfile: CombatProfileMetrics;
+  openingHandProbabilities: OpeningHandProbability[];
+  tacticalProfile: TacticalProfileResult;
+  diagnostics: DeckDiagnosticItem[];
+  internalSynergies: InternalSynergyPair[];
+  recommendations: CatalogRecommendation[];
+}
+
+export interface DeckDeepAnalyzeResponse {
+  validation: DeckValidationResult;
+  stats: DeckStatsResult;
+  analysis: DeckDeepAnalysisResult;
 }
 
 export function isTarFormat(format: DeckFormatMode): boolean {

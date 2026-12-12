@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
+import { MISSING_ABILITIES_2025_2026 } from "../data/missingAbilities2025_2026.js";
 import { pool } from "../db/pool.js";
+import { parseCardSemantics } from "../domain/cardSemanticsParser.js";
 import {
   classifyPrimerBloqueCard,
   cleanText,
@@ -349,6 +351,7 @@ interface CanonicalCardRecord {
   printings: string[];
   imageUrl: string;
   rawJson: Record<string, unknown>;
+  semantics?: ReturnType<typeof parseCardSemantics>;
 }
 
 export interface EditionSyncSummary {
@@ -1175,6 +1178,35 @@ async function runSyncPrimerBloqueCatalog(options?: {
   }
 
   // =========================================================================
+  // CAPA 3.5: Suplemento oficial de habilidades 2024–2026 (Oráculos blog.myl.cl)
+  // Rellena las 54 cartas de ElMeta que venían con texto vacío/NaN
+  // =========================================================================
+  for (const [banlistKey, patch] of Object.entries(MISSING_ABILITIES_2025_2026)) {
+    const rec = canonicalMap.get(banlistKey);
+    if (!rec) continue;
+    if (patch.canonicalName) {
+      rec.name = patch.canonicalName;
+      rec.normalizedName = normalizeCardName(patch.canonicalName);
+      rec.slug = slugify(patch.canonicalName);
+    }
+    if (isPlaceholderAbility(rec.ability)) {
+      rec.ability = cleanText(patch.ability);
+    }
+    if (rec.typeSlug === "oro" && rec.ability.length > 0) {
+      rec.isBasicGold = false;
+      rec.raritySlug = rec.raritySlug === "oro" ? "real" : rec.raritySlug;
+    }
+    if (patch.isUnique || UNIQUE_CLAUSE_REGEX.test(rec.ability)) {
+      rec.isUnique = true;
+      rec.keywordsMask |= 1;
+    }
+    if (patch.subtypes) {
+      rec.subtypes = mergeSubtypes(rec.subtypes, patch.subtypes);
+    }
+    rec.subtypes = mergeSubtypes(rec.subtypes, detectPrimerBloqueSubtypes(rec.name, rec.ability));
+  }
+
+  // =========================================================================
   // CAPA 4: Suplemento Oficial Nov–Dic 2026 (35 CRPB26 + 6 Buy-a-Box + Joya de Dragón)
   // Incluye Espina de Serpiente, Draco de Inverness, Draco Águila rework, Telestris, etc.
   // =========================================================================
@@ -1241,6 +1273,18 @@ async function runSyncPrimerBloqueCatalog(options?: {
   }
   for (const record of canonicalMap.values()) {
     computeFinalCardLimits(record, banMap);
+    record.semantics = parseCardSemantics({
+      name: record.name,
+      typeSlug: record.typeSlug,
+      raceSlug: record.raceSlug,
+      cost: record.cost,
+      damage: record.damage,
+      ability: record.ability,
+      subtypes: record.subtypes,
+      isUnique: record.isUnique,
+      isBasicGold: record.isBasicGold,
+      isOroInicial: record.isOroInicial,
+    });
   }
 
   // =========================================================================
@@ -1250,15 +1294,21 @@ async function runSyncPrimerBloqueCatalog(options?: {
   try {
     await client.query("BEGIN");
 
-    const oldCardsRes = await client.query<{ id: number; name: string }>("SELECT id, name FROM cards");
+    const oldCardsRes = await client.query<{ id: number; name: string; edid: string }>(
+      "SELECT id, name, edid FROM cards",
+    );
     const canonicalByBanKey = new Map<string, number>();
+    const canonicalByEdid = new Map<string, number>();
     for (const c of canonicalMap.values()) {
       canonicalByBanKey.set(c.banlistKey, c.id);
+      canonicalByEdid.set(c.edid, c.id);
     }
 
     const remapPairs: Array<{ oldId: number; newId: number }> = [];
     for (const oldRow of oldCardsRes.rows) {
-      const targetId = canonicalByBanKey.get(normalizeBanlistKey(oldRow.name));
+      const targetId =
+        canonicalByBanKey.get(normalizeBanlistKey(oldRow.name)) ??
+        canonicalByEdid.get(oldRow.edid);
       if (targetId !== undefined && targetId !== oldRow.id) {
         remapPairs.push({ oldId: oldRow.id, newId: targetId });
       }
@@ -1340,7 +1390,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
            cost, damage, ability, flavour,
            keywords_mask, is_unique, is_basic_gold, is_rework, is_oro_inicial,
            ban_status, ban_limit, subtypes, source_tag, printings,
-           max_copies, image_url, raw_json, updated_at
+           max_copies, image_url, raw_json, semantics, updated_at
          )
          VALUES (
            $1, $2, $3, $4, $5,
@@ -1348,7 +1398,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
            $10, $11, $12, $13,
            $14, $15, $16, $17, $18,
            $19, $20, $21, $22, $23::jsonb,
-           $24, $25, $26::jsonb, NOW()
+           $24, $25, $26::jsonb, $27::jsonb, NOW()
          )
          ON CONFLICT (id) DO UPDATE SET
            edid = EXCLUDED.edid,
@@ -1376,6 +1426,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
            max_copies = EXCLUDED.max_copies,
            image_url = EXCLUDED.image_url,
            raw_json = EXCLUDED.raw_json,
+           semantics = EXCLUDED.semantics,
            updated_at = NOW()`,
         [
           card.id,
@@ -1404,6 +1455,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
           card.maxCopies,
           card.imageUrl,
           JSON.stringify(card.rawJson),
+          JSON.stringify(card.semantics ?? {}),
         ],
       );
     }

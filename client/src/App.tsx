@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { mylApi } from "./api/mylApi";
 import { CardGrid } from "./components/CardGrid";
 import { CardModal } from "./components/CardModal";
+import { DeckAnalyzerModal } from "./components/DeckAnalyzerModal";
 import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
 import {
@@ -67,6 +68,7 @@ export function App() {
 
   // UI auxiliares
   const [inspectedCard, setInspectedCard] = useState<CardDTO | null>(null);
+  const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [ioModalMode, setIoModalMode] = useState<"import" | "export" | null>(null);
   const [exportText, setExportText] = useState("");
   const [savingDeck, setSavingDeck] = useState(false);
@@ -725,9 +727,22 @@ export function App() {
             onInspect={setInspectedCard}
             onOpenExport={handleOpenExport}
             onOpenImport={() => setIoModalMode("import")}
+            onOpenAnalyzer={() => setAnalyzerOpen(true)}
           />
         </div>
       </main>
+
+      <DeckAnalyzerModal
+        open={analyzerOpen}
+        suppressEscape={inspectedCard !== null}
+        deckName={deckName}
+        format={format}
+        entries={deckEntries}
+        deckQuantities={deckQuantities}
+        onClose={() => setAnalyzerOpen(false)}
+        onAddCard={handleAddCard}
+        onInspectCard={setInspectedCard}
+      />
 
       <CardModal
         card={inspectedCard}

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Ban, Flame, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
 import {
   getEffectiveMaxCopies,
@@ -24,6 +25,18 @@ export function CardModal({
   onAdd,
   onRemove,
 }: CardModalProps) {
+  useEffect(() => {
+    if (!card) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [card, onClose]);
+
   if (!card) return null;
 
   const maxAllowed = getEffectiveMaxCopies(card, format);
@@ -32,7 +45,7 @@ export function CardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -177,6 +190,23 @@ export function CardModal({
               <p className="mt-1.5 text-sm leading-relaxed text-slate-200">
                 {card.ability || "Sin habilidad."}
               </p>
+              {card.semantics &&
+                (card.semantics.roles.length > 0 || card.semantics.keywords.length > 0) &&
+                !card.isBasicGold && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Funciones:
+                  </span>
+                  {card.semantics.summary.split(" · ").map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {card.flavour && (

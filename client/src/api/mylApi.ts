@@ -2,6 +2,7 @@ import type {
   BanStatus,
   CardsPageResponse,
   CatalogMetaResponse,
+  DeckDeepAnalyzeResponse,
   DeckDetailDTO,
   DeckFormatMode,
   DeckStatsResult,
@@ -129,6 +130,18 @@ export const mylApi = {
         body: JSON.stringify({ cards, format }),
       },
     );
+  },
+
+  deepAnalyzeDeck(
+    cards: Array<{ cardId: number; quantity: number }>,
+    format: DeckFormatMode,
+    signal?: AbortSignal,
+  ): Promise<DeckDeepAnalyzeResponse> {
+    return apiFetch<DeckDeepAnalyzeResponse>("/api/decks/deep-analyze", {
+      method: "POST",
+      body: JSON.stringify({ cards, format }),
+      signal,
+    });
   },
 
   exportDeckText(

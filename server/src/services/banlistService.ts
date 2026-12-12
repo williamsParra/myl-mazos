@@ -29,13 +29,18 @@ export interface OfficialBanlistSnapshot {
   rules: BanlistRuleEntry[];
 }
 
-// Alias verificados entre la redacción del blog oficial y el nombre impreso en catálogo
+// Alias verificados entre la redacción del blog oficial, Reiko PBX, LPB 4.0 y ElMeta
 const BANLIST_NAME_ALIASES: Record<string, string> = {
   "dama del lago": "la dama del lago",
   "flecha de lavas": "flechas de lava",
   berserker: "berserk",
   "montuhotep ii": "montuhopet ii",
   "mentuhotep ii": "montuhopet ii",
+  "ma arrat an numan": "maarrat an numan",
+  "cathbad el druida": "cathbadh el druida",
+  "la traicion de mac alpin": "la traicion de macalpin",
+  "regresar el dios": "regresa el dios",
+  "web renpet": "wep renpet",
 };
 
 const MAX_BANLIST_PAYLOAD_BYTES = 2 * 1024 * 1024;

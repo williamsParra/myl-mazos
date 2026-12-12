@@ -1,6 +1,15 @@
 import { pool } from "../db/pool.js";
 import { normalizeCardName } from "../domain/cardClassifier.js";
-import type { BanlistMetaDTO, BanStatus, CardDTO, EditionDTO, LookupItem } from "../types/domain.js";
+import { parseCardSemantics } from "../domain/cardSemanticsParser.js";
+import type {
+  BanlistMetaDTO,
+  BanStatus,
+  CardDTO,
+  CardSemantics,
+  DeckFormatMode,
+  EditionDTO,
+  LookupItem,
+} from "../types/domain.js";
 
 function escapeLikePattern(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
@@ -63,6 +72,7 @@ interface CardRow {
   printings: string[] | null;
   max_copies: number;
   image_url: string;
+  semantics: CardSemantics | null;
 }
 
 const CARD_SELECT_SQL = `
@@ -99,13 +109,37 @@ const CARD_SELECT_SQL = `
     c.source_tag,
     c.printings,
     c.max_copies,
-    c.image_url
+    c.image_url,
+    c.semantics
   FROM cards c
   JOIN editions e ON e.id = c.edition_id
   JOIN card_types t ON t.id = c.type_id
   JOIN races r ON r.id = c.race_id
   JOIN rarities rar ON rar.id = c.rarity_id
 `;
+
+function resolveSemantics(row: CardRow): CardSemantics {
+  if (
+    row.semantics &&
+    Array.isArray(row.semantics.roles) &&
+    Array.isArray(row.semantics.produces) &&
+    Array.isArray(row.semantics.consumes)
+  ) {
+    return row.semantics;
+  }
+  return parseCardSemantics({
+    name: row.name,
+    typeSlug: row.type_slug,
+    raceSlug: row.race_slug,
+    cost: row.cost,
+    damage: row.damage,
+    ability: row.ability,
+    subtypes: row.subtypes ?? "",
+    isUnique: row.is_unique,
+    isBasicGold: row.is_basic_gold,
+    isOroInicial: row.is_oro_inicial,
+  });
+}
 
 function mapCardRow(row: CardRow): CardDTO {
   return {
@@ -142,6 +176,7 @@ function mapCardRow(row: CardRow): CardDTO {
     printings: Array.isArray(row.printings) ? row.printings : [],
     maxCopies: row.max_copies,
     imageUrl: row.image_url,
+    semantics: resolveSemantics(row),
   };
 }
 
@@ -400,4 +435,58 @@ export async function findCardsByNormalizedNames(
     }
   }
   return map;
+}
+
+/**
+ * Obtiene el pool legal de cartas candidatas del catálogo para recomendaciones del analizador,
+ * respetando formato (Racial Edición / Racial Libre / Libre), raza, edición y banlist TAR/DAR.
+ */
+export async function getCandidateCardsForRecommendations(options: {
+  format: DeckFormatMode;
+  raceSlug: string | null;
+  editionSlug: string | null;
+}): Promise<CardDTO[]> {
+  const conditions: string[] = ["c.is_basic_gold = FALSE"];
+  const params: unknown[] = [];
+  const pushParam = (val: unknown): string => {
+    params.push(val);
+    return `$${params.length}`;
+  };
+
+  if (options.format === "racial-edicion" || options.format === "racial-libre") {
+    conditions.push("c.ban_status != 'banned'");
+    conditions.push("c.max_copies > 0");
+  }
+
+  if (options.format === "racial-edicion") {
+    if (options.raceSlug && options.editionSlug) {
+      const pRace = pushParam(options.raceSlug);
+      const pEd = pushParam(options.editionSlug);
+      conditions.push(
+        `((t.slug = 'aliado' AND r.slug = ${pRace}) OR (t.slug != 'aliado' AND e.slug = ${pEd}))`,
+      );
+    } else {
+      conditions.push("(t.slug != 'aliado' OR r.slug != 'noraza')");
+      if (options.editionSlug) {
+        const pEd = pushParam(options.editionSlug);
+        conditions.push(`e.slug = ${pEd}`);
+      }
+    }
+  } else if (options.format === "racial-libre") {
+    if (options.raceSlug) {
+      const pRace = pushParam(options.raceSlug);
+      conditions.push(`(t.slug != 'aliado' OR r.slug = ${pRace})`);
+    } else {
+      conditions.push("(t.slug != 'aliado' OR r.slug != 'noraza')");
+    }
+  }
+  // En formato "libre" se incluyen todas las ediciones y razas legales sin restricción de bloque
+
+  const sql = `
+    ${CARD_SELECT_SQL}
+    WHERE ${conditions.join(" AND ")}
+    ORDER BY c.type_id ASC, COALESCE(c.cost, 0) ASC, c.name ASC
+  `;
+  const res = await pool.query<CardRow>(sql, params);
+  return res.rows.map(mapCardRow);
 }

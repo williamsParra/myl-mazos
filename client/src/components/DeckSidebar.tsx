@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   Download,
   FilePlus2,
@@ -47,6 +48,7 @@ interface DeckSidebarProps {
   onInspect: (card: CardDTO) => void;
   onOpenExport: () => void;
   onOpenImport: () => void;
+  onOpenAnalyzer: () => void;
 }
 
 const TYPE_ORDER = ["aliado", "talisman", "arma", "totem", "oro"];
@@ -73,6 +75,7 @@ export function DeckSidebar({
   onInspect,
   onOpenExport,
   onOpenImport,
+  onOpenAnalyzer,
 }: DeckSidebarProps) {
   const [tab, setTab] = useState<"list" | "stats">("list");
 
@@ -268,7 +271,18 @@ export function DeckSidebar({
       </div>
 
       {/* Acciones guardar / importar / exportar / eliminar */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={onOpenAnalyzer}
+          disabled={entries.length === 0}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-amber-500/15 to-cyan-500/15 px-3 py-2.5 text-xs font-bold text-amber-200 transition hover:border-amber-400 hover:from-amber-500/30 hover:to-cyan-500/25 disabled:opacity-40"
+        >
+          <BarChart3 className="h-4 w-4 text-amber-300" />
+          Analizador de Mazo · Combos y Métricas
+        </button>
+
+        <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={onSaveDeck}
@@ -305,6 +319,7 @@ export function DeckSidebar({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         )}
+        </div>
       </div>
 
       {/* Tabs Lista / Estadísticas */}

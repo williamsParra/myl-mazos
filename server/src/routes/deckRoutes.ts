@@ -1,11 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
 import { normalizeCardName } from "../domain/cardClassifier.js";
+import { analyzeDeckDeep, detectDeckPrimaryRaceAndEdition } from "../domain/deckAnalyzer.js";
 import { calculateDeckStats } from "../domain/deckStats.js";
 import { exportDeckToText, parseDeckText } from "../domain/deckTextCodec.js";
 import { validatePrimerBloqueDeck } from "../domain/deckValidator.js";
 import {
   findCardsByNormalizedNames,
+  getCandidateCardsForRecommendations,
   getCardsByIds,
 } from "../repositories/cardRepository.js";
 import {
@@ -133,6 +135,48 @@ deckRouter.post("/decks/analyze", async (req, res, next) => {
     res.json({
       validation: validatePrimerBloqueDeck(entries, parsed.data.format),
       stats: calculateDeckStats(entries),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deckRouter.post("/decks/deep-analyze", async (req, res, next) => {
+  try {
+    const parsed = analyzeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Payload de mazo inválido", details: parsed.error.flatten() });
+      return;
+    }
+
+    const { entries, missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
+    if (missingIds.length > 0) {
+      res.status(400).json({
+        error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,
+      });
+      return;
+    }
+
+    const { raceSlug, editionSlug } = detectDeckPrimaryRaceAndEdition(entries);
+    const candidates =
+      entries.length > 0
+        ? await getCandidateCardsForRecommendations({
+            format: parsed.data.format,
+            raceSlug,
+            editionSlug,
+          })
+        : [];
+
+    res.json({
+      validation: validatePrimerBloqueDeck(entries, parsed.data.format),
+      stats: calculateDeckStats(entries),
+      analysis: analyzeDeckDeep(entries, parsed.data.format, candidates),
     });
   } catch (err) {
     next(err);
