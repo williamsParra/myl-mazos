@@ -15,11 +15,12 @@ import {
   saveDeck,
   type StoredDeckRecord,
 } from "../repositories/deckRepository.js";
-import type { DeckCardEntry, DeckDetailDTO } from "../types/domain.js";
+import type { DeckCardEntry, DeckDetailDTO, DeckFormatMode } from "../types/domain.js";
 
 export const deckRouter = Router();
 
 const uuidSchema = z.string().uuid();
+const formatSchema = z.enum(["racial-edicion", "libre"]).default("racial-edicion");
 
 const cardItemSchema = z.object({
   cardId: z.number().int().positive(),
@@ -29,10 +30,12 @@ const cardItemSchema = z.object({
 const saveDeckSchema = z.object({
   name: z.string().trim().min(1, "El nombre del mazo es obligatorio").max(120),
   description: z.string().trim().max(500).default(""),
+  format: formatSchema,
   cards: z.array(cardItemSchema).max(200),
 });
 
 const analyzeSchema = z.object({
+  format: formatSchema,
   cards: z.array(cardItemSchema).max(200),
 });
 
@@ -74,18 +77,23 @@ async function resolveCardEntries(
   return { entries, missingIds, overflowCardIds };
 }
 
+function normalizeFormat(raw: string): DeckFormatMode {
+  return raw === "libre" ? "libre" : "racial-edicion";
+}
+
 function enrichDeckRecord(record: StoredDeckRecord): DeckDetailDTO {
   const totalCards = record.cards.reduce((sum, e) => sum + e.quantity, 0);
+  const format = normalizeFormat(record.format);
   return {
     id: record.id,
     name: record.name,
     description: record.description,
-    format: record.format,
+    format,
     totalCards,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     cards: record.cards,
-    validation: validatePrimerBloqueDeck(record.cards),
+    validation: validatePrimerBloqueDeck(record.cards, format),
     stats: calculateDeckStats(record.cards),
   };
 }
@@ -107,7 +115,13 @@ deckRouter.post("/decks/analyze", async (req, res, next) => {
       return;
     }
 
-    const { entries, missingIds } = await resolveCardEntries(parsed.data.cards);
+    const { entries, missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
     if (missingIds.length > 0) {
       res.status(400).json({
         error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,
@@ -116,7 +130,7 @@ deckRouter.post("/decks/analyze", async (req, res, next) => {
     }
 
     res.json({
-      validation: validatePrimerBloqueDeck(entries),
+      validation: validatePrimerBloqueDeck(entries, parsed.data.format),
       stats: calculateDeckStats(entries),
     });
   } catch (err) {
@@ -131,7 +145,13 @@ deckRouter.post("/decks/export-text", async (req, res, next) => {
       res.status(400).json({ error: "Payload inválido para exportar", details: parsed.error.flatten() });
       return;
     }
-    const { entries, missingIds } = await resolveCardEntries(parsed.data.cards);
+    const { entries, missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
     if (missingIds.length > 0) {
       res.status(400).json({
         error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,

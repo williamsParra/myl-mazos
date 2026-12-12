@@ -1,3 +1,7 @@
+export type BanStatus = "legal" | "banned" | "limited-1" | "limited-2" | "special-6";
+
+export type DeckFormatMode = "racial-edicion" | "libre";
+
 export interface EditionDTO {
   id: number;
   slug: string;
@@ -12,6 +16,15 @@ export interface LookupItem {
   id: number;
   slug: string;
   name: string;
+  cardCount?: number;
+}
+
+export interface BanlistMetaDTO {
+  updatedAt: string;
+  sourceUrl: string;
+  bannedCount: number;
+  limited1Count: number;
+  limited2Count: number;
 }
 
 export interface CardDTO {
@@ -39,6 +52,13 @@ export interface CardDTO {
   keywordsMask: number;
   isUnique: boolean;
   isBasicGold: boolean;
+  isRework: boolean;
+  isOroInicial: boolean;
+  banStatus: BanStatus;
+  banLimit: number | null;
+  subtypes: string;
+  sourceTag: string;
+  printings: string[];
   maxCopies: number;
   imageUrl: string;
 }
@@ -64,6 +84,9 @@ export interface DeckValidationIssue {
   code:
     | "DECK_SIZE_MISMATCH"
     | "COPY_LIMIT_EXCEEDED"
+    | "BANNED_CARD"
+    | "MIN_ALLIES_NOT_MET"
+    | "MIXED_ALLY_RACES"
     | "INVALID_QUANTITY"
     | "MISSING_GOLD"
     | "HIGH_GOLD_RATIO"
@@ -77,8 +100,11 @@ export interface DeckValidationIssue {
 
 export interface DeckValidationResult {
   isValid: boolean;
+  format: DeckFormatMode;
   totalCards: number;
   requiredCards: number;
+  allyCount: number;
+  detectedRaces: string[];
   issues: DeckValidationIssue[];
 }
 
@@ -121,6 +147,8 @@ export interface CatalogMetaResponse {
   types: LookupItem[];
   races: LookupItem[];
   rarities: LookupItem[];
+  subtypes: string[];
+  banlistMeta: BanlistMetaDTO | null;
 }
 
 export interface CardsPageResponse {
@@ -137,13 +165,30 @@ export interface SyncReport {
     editionId: number;
     title: string;
     cardsSynced: number;
-    source: "remote" | "snapshot";
+    skippedCards: number;
+    source: "remote" | "snapshot" | "embedded";
   }>;
   totalCardsSynced: number;
+  banlist: {
+    updatedAt: string;
+    sourceUrl: string;
+    source: string;
+    rulesCount: number;
+  };
   syncedAt: string;
 }
 
 export interface ImportTextResult {
   matched: DeckCardEntry[];
   unmatched: Array<{ lineNumber: number; rawLine: string; reason: string }>;
+}
+
+export function getEffectiveMaxCopies(card: CardDTO, format: DeckFormatMode): number {
+  if (format === "racial-edicion") {
+    return card.maxCopies;
+  }
+  if (card.isBasicGold) return 50;
+  if (card.banStatus === "special-6") return 6;
+  if (card.isUnique) return 1;
+  return 3;
 }

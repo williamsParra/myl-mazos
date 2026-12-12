@@ -4,7 +4,7 @@ import type {
   ParsedDeckLine,
 } from "../types/domain.js";
 
-const TYPE_ORDER = ["aliado", "talisman", "arma", "totem", "oro", "monumento"] as const;
+const TYPE_ORDER = ["aliado", "talisman", "arma", "totem", "oro"] as const;
 
 const TYPE_ORDER_INDEX = new Map<string, number>(TYPE_ORDER.map((slug, index) => [slug, index]));
 
@@ -14,7 +14,6 @@ const TYPE_DISPLAY_NAME: Record<string, string> = {
   arma: "Arma",
   totem: "Tótem",
   oro: "Oro",
-  monumento: "Monumento",
 };
 
 const MIN_QUANTITY = 1;

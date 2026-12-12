@@ -1,3 +1,7 @@
+export type BanStatus = "legal" | "banned" | "limited-1" | "limited-2" | "special-6";
+
+export type DeckFormatMode = "racial-edicion" | "libre";
+
 export interface EditionDTO {
   id: number;
   slug: string;
@@ -12,6 +16,7 @@ export interface LookupItem {
   id: number;
   slug: string;
   name: string;
+  cardCount?: number;
 }
 
 export interface CardDTO {
@@ -39,6 +44,13 @@ export interface CardDTO {
   keywordsMask: number;
   isUnique: boolean;
   isBasicGold: boolean;
+  isRework: boolean;
+  isOroInicial: boolean;
+  banStatus: BanStatus;
+  banLimit: number | null;
+  subtypes: string;
+  sourceTag: string;
+  printings: string[];
   maxCopies: number;
   imageUrl: string;
 }
@@ -70,6 +82,9 @@ export interface DeckValidationIssue {
   code:
     | "DECK_SIZE_MISMATCH"
     | "COPY_LIMIT_EXCEEDED"
+    | "BANNED_CARD"
+    | "MIN_ALLIES_NOT_MET"
+    | "MIXED_ALLY_RACES"
     | "INVALID_QUANTITY"
     | "MISSING_GOLD"
     | "HIGH_GOLD_RATIO"
@@ -83,8 +98,11 @@ export interface DeckValidationIssue {
 
 export interface DeckValidationResult {
   isValid: boolean;
+  format: DeckFormatMode;
   totalCards: number;
   requiredCards: number;
+  allyCount: number;
+  detectedRaces: string[];
   issues: DeckValidationIssue[];
 }
 
@@ -127,4 +145,12 @@ export interface ParsedDeckLine {
 export interface DeckTextParseResult {
   entries: ParsedDeckLine[];
   errors: Array<{ lineNumber: number; rawLine: string; reason: string }>;
+}
+
+export interface BanlistMetaDTO {
+  updatedAt: string;
+  sourceUrl: string;
+  bannedCount: number;
+  limited1Count: number;
+  limited2Count: number;
 }

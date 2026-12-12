@@ -7,6 +7,7 @@ export const UNIQUE_MAX_COPIES = 1;
 export const UNLIMITED_MAX_COPIES = 50;
 
 const LOWERCASE_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "o", "a", "en", "con", "sin", "por", "para"]);
+const ROMAN_NUMERALS = new Set(["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]);
 
 export function normalizeCardName(name: string): string {
   return name
@@ -17,17 +18,30 @@ export function normalizeCardName(name: string): string {
     .trim();
 }
 
+function capitalizeSegment(segment: string, isFirstWord: boolean): string {
+  const lower = segment.toLowerCase();
+  if (ROMAN_NUMERALS.has(lower)) {
+    return lower.toUpperCase();
+  }
+  if (!isFirstWord && LOWERCASE_WORDS.has(lower)) {
+    return lower;
+  }
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 export function formatCardName(rawName: string): string {
   const cleaned = rawName.replace(/\s+/g, " ").trim();
   if (!cleaned) return "";
   return cleaned
     .split(" ")
     .map((word, index) => {
-      const lower = word.toLowerCase();
-      if (index > 0 && LOWERCASE_WORDS.has(lower)) {
-        return lower;
+      if (word.includes("-")) {
+        return word
+          .split("-")
+          .map((part, pIdx) => capitalizeSegment(part, index === 0 || pIdx > 0))
+          .join("-");
       }
-      return lower.charAt(0).toUpperCase() + lower.slice(1);
+      return capitalizeSegment(word, index === 0);
     })
     .join(" ");
 }

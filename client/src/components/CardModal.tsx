@@ -1,8 +1,9 @@
-import { Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
-import type { CardDTO } from "../types/myl";
+import { Ban, Flame, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
+import { getEffectiveMaxCopies, type CardDTO, type DeckFormatMode } from "../types/myl";
 
 interface CardModalProps {
   card: CardDTO | null;
+  format: DeckFormatMode;
   quantityInDeck: number;
   onClose: () => void;
   onAdd: (card: CardDTO) => void;
@@ -11,12 +12,17 @@ interface CardModalProps {
 
 export function CardModal({
   card,
+  format,
   quantityInDeck,
   onClose,
   onAdd,
   onRemove,
 }: CardModalProps) {
   if (!card) return null;
+
+  const maxAllowed = getEffectiveMaxCopies(card, format);
+  const isBanned =
+    format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0);
 
   return (
     <div
@@ -68,7 +74,8 @@ export function CardModal({
               <button
                 type="button"
                 onClick={() => onAdd(card)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 transition hover:bg-amber-500/25"
+                disabled={isBanned || quantityInDeck >= maxAllowed}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-35"
                 aria-label="Agregar copia"
               >
                 <Plus className="h-4 w-4" />
@@ -83,9 +90,7 @@ export function CardModal({
               <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider text-amber-400/90">
                 <span>{card.editionTitle}</span>
                 <span className="text-slate-600">•</span>
-                <span>#{card.edid}</span>
-                <span className="text-slate-600">•</span>
-                <span>{card.rarityName}</span>
+                <span>{card.edid}</span>
               </div>
               <h2 className="font-display mt-1 text-2xl font-bold text-slate-50">
                 {card.name}
@@ -101,6 +106,12 @@ export function CardModal({
                   {card.raceName}
                 </span>
               )}
+              {card.subtypes && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">
+                  <Flame className="h-3.5 w-3.5" />
+                  {card.subtypes}
+                </span>
+              )}
               {card.cost !== null && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-300">
                   <Sparkles className="h-3.5 w-3.5" />
@@ -113,7 +124,34 @@ export function CardModal({
                   Fuerza {card.damage}
                 </span>
               )}
-              {card.isUnique && (
+              {card.isRework && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-xs font-semibold text-cyan-200">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Rework / Errata Actualizada
+                </span>
+              )}
+              {format === "racial-edicion" && (card.banStatus === "banned" || card.maxCopies === 0) && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-200">
+                  <Ban className="h-3.5 w-3.5" />
+                  PROHIBIDA TAR/DAR (0 copias)
+                </span>
+              )}
+              {format === "racial-edicion" && card.banStatus === "limited-1" && (
+                <span className="rounded-md border border-orange-500/50 bg-orange-500/15 px-2.5 py-1 text-xs font-bold text-orange-200">
+                  TAR/DAR · Limitada a 1 copia
+                </span>
+              )}
+              {format === "racial-edicion" && card.banStatus === "limited-2" && (
+                <span className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-200">
+                  TAR/DAR · Limitada a 2 copias
+                </span>
+              )}
+              {card.banStatus === "special-6" && (
+                <span className="rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-200">
+                  Regla especial · Máx. 6 copias
+                </span>
+              )}
+              {card.isUnique && (format === "libre" || card.banStatus === "legal") && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/40 bg-purple-500/15 px-2.5 py-1 text-xs font-semibold text-purple-200">
                   <Shield className="h-3.5 w-3.5" />
                   Carta Única (máx. 1)
@@ -128,7 +166,7 @@ export function CardModal({
 
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Habilidad
+                Habilidad Vigente
               </h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-200">
                 {card.ability || "Sin habilidad."}
@@ -140,16 +178,27 @@ export function CardModal({
                 “{card.flavour}”
               </blockquote>
             )}
+
+            {card.printings.length > 0 && (
+              <div className="text-xs text-slate-400">
+                <span className="font-semibold text-slate-300">Apariciones: </span>
+                {card.printings.join(" · ")}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
             <span>
-              Límite Primer Bloque:{" "}
+              Límite en {format === "racial-edicion" ? "Racial Edición" : "Libre"}:{" "}
               <strong className="text-slate-200">
-                {card.maxCopies >= 50 ? "Ilimitado" : `${card.maxCopies} copia(s)`}
+                {maxAllowed === 0
+                  ? "Prohibida (0)"
+                  : maxAllowed >= 50
+                    ? "Ilimitado"
+                    : `${maxAllowed} copia(s)`}
               </strong>
             </span>
-            <span className="font-mono text-[11px] text-slate-500">ID {card.id}</span>
+            <span className="font-mono text-[11px] text-slate-500">{card.sourceTag}</span>
           </div>
         </div>
       </div>

@@ -1,20 +1,21 @@
 import { runMigrations } from "../db/migrate.js";
 import { closePool } from "../db/pool.js";
-import { ESPADA_SAGRADA_EDITION_SLUGS, syncEditionsToDatabase } from "../services/syncService.js";
+import { syncEspadaSagradaCatalog } from "../services/syncService.js";
 
 async function main(): Promise<void> {
   const preferSnapshot = process.argv.includes("--offline");
   await runMigrations();
 
-  console.log(
-    `Sincronizando ediciones Primer Bloque (${ESPADA_SAGRADA_EDITION_SLUGS.join(", ")})...`,
-  );
-  const report = await syncEditionsToDatabase(ESPADA_SAGRADA_EDITION_SLUGS, { preferSnapshot });
+  console.log("Sincronizando catálogo canónico Espada Sagrada (Reiko PBX + LPB 4.0 + CRPB26 + Banlist TAR/DAR)...");
+  const report = await syncEspadaSagradaCatalog({ preferSnapshot });
 
   for (const ed of report.editions) {
     console.log(`  - [${ed.source}] ${ed.title} (${ed.slug}): ${ed.cardsSynced} cartas`);
   }
-  console.log(`Total sincronizado: ${report.totalCardsSynced} cartas en PostgreSQL.`);
+  console.log(
+    `Banlist oficial TAR/DAR [${report.banlist.source}] (${report.banlist.updatedAt}): ${report.banlist.rulesCount} reglas`,
+  );
+  console.log(`Total canónico deduplicado en PostgreSQL: ${report.totalCardsSynced} cartas.`);
 }
 
 main()

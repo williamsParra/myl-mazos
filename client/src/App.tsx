@@ -1,9 +1,12 @@
 import {
+  Ban,
   ChevronLeft,
   ChevronRight,
   Database,
+  Flame,
   RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
   Swords,
   X,
@@ -14,13 +17,15 @@ import { CardGrid } from "./components/CardGrid";
 import { CardModal } from "./components/CardModal";
 import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
-import type {
-  CardDTO,
-  CatalogMetaResponse,
-  DeckCardEntry,
-  DeckStatsResult,
-  DeckSummaryDTO,
-  DeckValidationResult,
+import {
+  getEffectiveMaxCopies,
+  type CardDTO,
+  type CatalogMetaResponse,
+  type DeckCardEntry,
+  type DeckFormatMode,
+  type DeckStatsResult,
+  type DeckSummaryDTO,
+  type DeckValidationResult,
 } from "./types/myl";
 
 export function App() {
@@ -38,12 +43,16 @@ export function App() {
   const [typeFilter, setTypeFilter] = useState("");
   const [raceFilter, setRaceFilter] = useState("");
   const [costFilter, setCostFilter] = useState("");
+  const [onlyDraco, setOnlyDraco] = useState(false);
+  const [hideBanned, setHideBanned] = useState(false);
+  const [onlyReworks, setOnlyReworks] = useState(false);
 
   // Estado del constructor de mazos
   const [savedDecks, setSavedDecks] = useState<DeckSummaryDTO[]>([]);
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null);
   const [deckName, setDeckName] = useState("Nuevo Mazo Espada Sagrada");
   const [deckDescription, setDeckDescription] = useState("");
+  const [format, setFormat] = useState<DeckFormatMode>("racial-edicion");
   const [deckEntries, setDeckEntries] = useState<DeckCardEntry[]>([]);
   const [validation, setValidation] = useState<DeckValidationResult | null>(null);
   const [stats, setStats] = useState<DeckStatsResult | null>(null);
@@ -63,7 +72,6 @@ export function App() {
     }, 4500);
   }, []);
 
-  // Debounce del texto de búsqueda
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(searchInput.trim());
@@ -92,42 +100,68 @@ export function App() {
     void loadMetaAndDecks();
   }, [loadMetaAndDecks]);
 
-  const loadCards = useCallback(async () => {
-    setLoadingCards(true);
-    try {
-      const result = await mylApi.getCards({
-        q: debouncedQuery || undefined,
-        edition: editionFilter || undefined,
-        type: typeFilter || undefined,
-        race: raceFilter || undefined,
-        cost: costFilter || undefined,
-        page,
-        pageSize: 25,
-      });
-      setCards(result.items);
-      setTotalCardsFound(result.total);
-      setTotalPages(result.totalPages);
-    } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : "No se pudieron cargar las cartas",
-      );
-    } finally {
-      setLoadingCards(false);
-    }
-  }, [costFilter, debouncedQuery, editionFilter, page, raceFilter, showToast, typeFilter]);
+  const loadCards = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingCards(true);
+      try {
+        const result = await mylApi.getCards(
+          {
+            q: debouncedQuery || undefined,
+            edition: editionFilter || undefined,
+            type: typeFilter || undefined,
+            race: raceFilter || undefined,
+            cost: costFilter || undefined,
+            subtype: onlyDraco ? "Draco" : undefined,
+            hideBanned: hideBanned || undefined,
+            onlyReworks: onlyReworks || undefined,
+            page,
+            pageSize: 25,
+          },
+          signal,
+        );
+        if (!signal?.aborted) {
+          setCards(result.items);
+          setTotalCardsFound(result.total);
+          setTotalPages(result.totalPages);
+        }
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        showToast(
+          "error",
+          err instanceof Error ? err.message : "No se pudieron cargar las cartas",
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingCards(false);
+        }
+      }
+    },
+    [
+      costFilter,
+      debouncedQuery,
+      editionFilter,
+      hideBanned,
+      onlyDraco,
+      onlyReworks,
+      page,
+      raceFilter,
+      showToast,
+      typeFilter,
+    ],
+  );
 
   useEffect(() => {
-    void loadCards();
+    const controller = new AbortController();
+    void loadCards(controller.signal);
+    return () => controller.abort();
   }, [loadCards]);
 
-  // Analiza el mazo en tiempo real contra el motor de reglas Primer Bloque del backend
   useEffect(() => {
     let cancelled = false;
     const payload = deckEntries.map((e) => ({ cardId: e.card.id, quantity: e.quantity }));
 
     mylApi
-      .analyzeDeck(payload)
+      .analyzeDeck(payload, format)
       .then((res) => {
         if (!cancelled) {
           setValidation(res.validation);
@@ -141,7 +175,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [deckEntries]);
+  }, [deckEntries, format]);
 
   const deckQuantities = useMemo(() => {
     const map = new Map<number, number>();
@@ -151,18 +185,26 @@ export function App() {
     return map;
   }, [deckEntries]);
 
-  const handleAddCard = useCallback((card: CardDTO) => {
-    setDeckEntries((prev) => {
-      const existing = prev.find((e) => e.card.id === card.id);
-      if (existing) {
-        if (existing.quantity >= card.maxCopies) return prev;
-        return prev.map((e) =>
-          e.card.id === card.id ? { ...e, quantity: e.quantity + 1 } : e,
-        );
+  const handleAddCard = useCallback(
+    (card: CardDTO) => {
+      const maxAllowed = getEffectiveMaxCopies(card, format);
+      if (maxAllowed === 0) {
+        showToast("error", `"${card.name}" está prohibida en Racial Edición (TAR/DAR).`);
+        return;
       }
-      return [...prev, { card, quantity: 1 }];
-    });
-  }, []);
+      setDeckEntries((prev) => {
+        const existing = prev.find((e) => e.card.id === card.id);
+        if (existing) {
+          if (existing.quantity >= maxAllowed) return prev;
+          return prev.map((e) =>
+            e.card.id === card.id ? { ...e, quantity: e.quantity + 1 } : e,
+          );
+        }
+        return [...prev, { card, quantity: 1 }];
+      });
+    },
+    [format, showToast],
+  );
 
   const handleRemoveCard = useCallback((cardId: number) => {
     setDeckEntries((prev) =>
@@ -179,6 +221,7 @@ export function App() {
         setActiveDeckId(detail.id);
         setDeckName(detail.name);
         setDeckDescription(detail.description);
+        setFormat(detail.format === "libre" ? "libre" : "racial-edicion");
         setDeckEntries(detail.cards);
         setValidation(detail.validation);
         setStats(detail.stats);
@@ -203,6 +246,7 @@ export function App() {
       const payload = {
         name: deckName.trim(),
         description: deckDescription.trim(),
+        format,
         cards: deckEntries.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
       };
       const saved = activeDeckId
@@ -222,7 +266,7 @@ export function App() {
     } finally {
       setSavingDeck(false);
     }
-  }, [activeDeckId, deckDescription, deckEntries, deckName, showToast]);
+  }, [activeDeckId, deckDescription, deckEntries, deckName, format, showToast]);
 
   const handleDeleteDeck = useCallback(async () => {
     if (!activeDeckId) return;
@@ -241,17 +285,24 @@ export function App() {
     setSyncing(true);
     try {
       const report = await mylApi.syncCatalog(false);
+      setInspectedCard(null);
       await Promise.all([loadMetaAndDecks(), loadCards()]);
+      if (activeDeckId) {
+        const refreshed = await mylApi.getDeck(activeDeckId);
+        setDeckEntries(refreshed.cards);
+        setValidation(refreshed.validation);
+        setStats(refreshed.stats);
+      }
       showToast(
         "ok",
-        `Catálogo actualizado: ${report.totalCardsSynced} cartas sincronizadas en ${report.editions.length} ediciones.`,
+        `Catálogo v2 actualizado: ${report.totalCardsSynced} cartas canónicas y ${report.banlist.rulesCount} reglas TAR/DAR.`,
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Error al sincronizar catálogo");
     } finally {
       setSyncing(false);
     }
-  }, [loadCards, loadMetaAndDecks, showToast]);
+  }, [activeDeckId, loadCards, loadMetaAndDecks, showToast]);
 
   const handleOpenExport = useCallback(async () => {
     try {
@@ -290,12 +341,26 @@ export function App() {
     setTypeFilter("");
     setRaceFilter("");
     setCostFilter("");
+    setOnlyDraco(false);
+    setHideBanned(false);
+    setOnlyReworks(false);
     setPage(1);
   };
 
   const hasActiveFilters = Boolean(
-    searchInput || editionFilter || typeFilter || raceFilter || costFilter,
+    searchInput ||
+      editionFilter ||
+      typeFilter ||
+      raceFilter ||
+      costFilter ||
+      onlyDraco ||
+      hideBanned ||
+      onlyReworks,
   );
+
+  const banlistDateLabel = meta?.banlistMeta?.updatedAt
+    ? new Date(meta.banlistMeta.updatedAt).toLocaleDateString("es-CL")
+    : null;
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.09),_transparent_50%)] bg-slate-950 text-slate-100">
@@ -311,16 +376,28 @@ export function App() {
                 Espada Sagrada · Deckbuilder
               </h1>
               <p className="text-xs text-slate-400">
-                Mitos y Leyendas · Formato Primer Bloque · Catálogo local en PostgreSQL
+                Primer Bloque · Catálogo canónico con Reworks, Kit Draco & Colección Racial 2026
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {meta?.banlistMeta && (
+              <a
+                href={meta.banlistMeta.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hidden items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200 transition hover:bg-rose-500/20 xl:inline-flex"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-rose-400" />
+                TAR/DAR {banlistDateLabel} ({meta.banlistMeta.bannedCount} ban ·{" "}
+                {meta.banlistMeta.limited1Count} x1 · {meta.banlistMeta.limited2Count} x2)
+              </a>
+            )}
             {meta && (
               <span className="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 md:inline-flex">
                 <Database className="h-3.5 w-3.5 text-amber-400" />
-                {meta.editions.reduce((s, e) => s + e.cardCount, 0)} cartas locales
+                {meta.editions.reduce((s, e) => s + e.cardCount, 0)} cartas canónicas
               </span>
             )}
             <button
@@ -330,7 +407,7 @@ export function App() {
               className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Sincronizando..." : "Sincronizar Espada Sagrada"}
+              {syncing ? "Sincronizando..." : "Sincronizar Catálogo & TAR"}
             </button>
           </div>
         </div>
@@ -352,11 +429,11 @@ export function App() {
         </div>
       )}
 
-      {/* Main layout: Catálogo izquierda + Constructor de Mazo derecha */}
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-[1fr_380px]">
+      {/* Main layout */}
+      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-[1fr_390px]">
         <section className="space-y-4">
           {/* Barra de filtros */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
+          <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-6">
               <div className="relative sm:col-span-2">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -364,7 +441,7 @@ export function App() {
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Buscar por nombre o habilidad..."
+                  placeholder="Buscar por nombre, Draco o habilidad..."
                   className="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
@@ -377,7 +454,7 @@ export function App() {
                 }}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
               >
-                <option value="">Todas las ediciones</option>
+                <option value="">Todas las fuentes ({meta?.editions.length ?? 0})</option>
                 {meta?.editions.map((ed) => (
                   <option key={ed.slug} value={ed.slug}>
                     {ed.title} ({ed.cardCount})
@@ -396,7 +473,7 @@ export function App() {
                 <option value="">Todos los tipos</option>
                 {meta?.types.map((t) => (
                   <option key={t.slug} value={t.slug}>
-                    {t.name}
+                    {t.name} {t.cardCount !== undefined ? `(${t.cardCount})` : ""}
                   </option>
                 ))}
               </select>
@@ -409,14 +486,12 @@ export function App() {
                 }}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
               >
-                <option value="">Todas las razas</option>
-                {meta?.races
-                  .filter((r) => r.slug !== "noraza")
-                  .map((r) => (
-                    <option key={r.slug} value={r.slug}>
-                      {r.name}
-                    </option>
-                  ))}
+                <option value="">Razas Espada Sagrada</option>
+                {meta?.races.map((r) => (
+                  <option key={r.slug} value={r.slug}>
+                    {r.name} {r.cardCount !== undefined ? `(${r.cardCount})` : ""}
+                  </option>
+                ))}
               </select>
 
               <select
@@ -437,21 +512,72 @@ export function App() {
               </select>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between text-xs text-slate-400">
-              <span>
-                Mostrando <strong className="tabular-nums text-slate-200">{cards.length}</strong> de{" "}
-                <strong className="tabular-nums text-slate-200">{totalCardsFound}</strong> cartas
-              </span>
-              {hasActiveFilters && (
+            {/* Filtros rápidos (Draco / Reworks / Ocultar prohibidas) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={clearFilters}
-                  className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300"
+                  onClick={() => {
+                    setOnlyDraco((v) => !v);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    onlyDraco
+                      ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Limpiar filtros
+                  <Flame className="h-3.5 w-3.5 text-amber-400" />
+                  Solo Draco
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlyReworks((v) => !v);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    onlyReworks
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+                  Solo Reworks
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHideBanned((v) => !v);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    hideBanned
+                      ? "border-rose-400 bg-rose-500/20 text-rose-200"
+                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                  }`}
+                >
+                  <Ban className="h-3.5 w-3.5 text-rose-400" />
+                  Ocultar prohibidas
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs text-slate-400">
+                <span>
+                  Mostrando <strong className="tabular-nums text-slate-200">{cards.length}</strong> de{" "}
+                  <strong className="tabular-nums text-slate-200">{totalCardsFound}</strong> cartas
+                </span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Limpiar
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -459,6 +585,7 @@ export function App() {
           <CardGrid
             cards={cards}
             loading={loadingCards}
+            format={format}
             deckQuantities={deckQuantities}
             onAdd={handleAddCard}
             onRemove={handleRemoveCard}
@@ -501,12 +628,14 @@ export function App() {
             activeDeckId={activeDeckId}
             deckName={deckName}
             deckDescription={deckDescription}
+            format={format}
             entries={deckEntries}
             validation={validation}
             stats={stats}
             saving={savingDeck}
             onDeckNameChange={setDeckName}
             onDeckDescriptionChange={setDeckDescription}
+            onFormatChange={setFormat}
             onSelectSavedDeck={handleSelectSavedDeck}
             onNewDeck={handleNewDeck}
             onSaveDeck={handleSaveDeck}
@@ -522,6 +651,7 @@ export function App() {
 
       <CardModal
         card={inspectedCard}
+        format={format}
         quantityInDeck={inspectedCard ? (deckQuantities.get(inspectedCard.id) ?? 0) : 0}
         onClose={() => setInspectedCard(null)}
         onAdd={handleAddCard}

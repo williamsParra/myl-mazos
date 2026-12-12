@@ -6,17 +6,20 @@ import {
   Minus,
   Plus,
   Save,
+  ShieldAlert,
   Trash2,
   Upload,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
-import type {
-  CardDTO,
-  DeckCardEntry,
-  DeckStatsResult,
-  DeckSummaryDTO,
-  DeckValidationResult,
+import {
+  getEffectiveMaxCopies,
+  type CardDTO,
+  type DeckCardEntry,
+  type DeckFormatMode,
+  type DeckStatsResult,
+  type DeckSummaryDTO,
+  type DeckValidationResult,
 } from "../types/myl";
 import { DeckStatsPanel } from "./DeckStatsPanel";
 
@@ -25,12 +28,14 @@ interface DeckSidebarProps {
   activeDeckId: string | null;
   deckName: string;
   deckDescription: string;
+  format: DeckFormatMode;
   entries: DeckCardEntry[];
   validation: DeckValidationResult | null;
   stats: DeckStatsResult | null;
   saving: boolean;
   onDeckNameChange: (value: string) => void;
   onDeckDescriptionChange: (value: string) => void;
+  onFormatChange: (value: DeckFormatMode) => void;
   onSelectSavedDeck: (id: string) => void;
   onNewDeck: () => void;
   onSaveDeck: () => void;
@@ -42,19 +47,21 @@ interface DeckSidebarProps {
   onOpenImport: () => void;
 }
 
-const TYPE_ORDER = ["aliado", "talisman", "arma", "totem", "oro", "monumento"];
+const TYPE_ORDER = ["aliado", "talisman", "arma", "totem", "oro"];
 
 export function DeckSidebar({
   savedDecks,
   activeDeckId,
   deckName,
   deckDescription,
+  format,
   entries,
   validation,
   stats,
   saving,
   onDeckNameChange,
   onDeckDescriptionChange,
+  onFormatChange,
   onSelectSavedDeck,
   onNewDeck,
   onSaveDeck,
@@ -110,13 +117,40 @@ export function DeckSidebar({
         </button>
       </div>
 
+      {/* Selector de modalidad de reglas TAR/DAR */}
+      <div className="grid grid-cols-2 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px] font-semibold">
+        <button
+          type="button"
+          onClick={() => onFormatChange("racial-edicion")}
+          className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 transition ${
+            format === "racial-edicion"
+              ? "bg-amber-500/20 text-amber-300"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          <ShieldAlert className="h-3.5 w-3.5" />
+          Racial Edición (TAR)
+        </button>
+        <button
+          type="button"
+          onClick={() => onFormatChange("libre")}
+          className={`rounded-md py-1.5 transition ${
+            format === "libre"
+              ? "bg-slate-800 text-slate-100"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          Primer Bloque Libre
+        </button>
+      </div>
+
       {/* Nombre y descripción */}
       <div className="space-y-2">
         <input
           type="text"
           value={deckName}
           onChange={(e) => onDeckNameChange(e.target.value)}
-          placeholder="Nombre del mazo (ej. Caballeros de Camelot)"
+          placeholder="Nombre del mazo (ej. Draco Plaga 2026)"
           className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
         />
         <input
@@ -128,10 +162,12 @@ export function DeckSidebar({
         />
       </div>
 
-      {/* Barra de progreso 50 cartas + estado Primer Bloque */}
+      {/* Barra de progreso 50 cartas + métricas TAR/DAR */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
         <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-300">Mazo Castillo (Primer Bloque)</span>
+          <span className="font-semibold text-slate-300">
+            Mazo Castillo ({format === "racial-edicion" ? "Racial Edición" : "Libre"})
+          </span>
           <span
             className={`font-bold tabular-nums ${
               totalCards === 50
@@ -157,12 +193,41 @@ export function DeckSidebar({
           />
         </div>
 
-        {validation && (
+        {validation && validation.format === format && format === "racial-edicion" && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span>
+              Aliados:{" "}
+              <strong
+                className={`tabular-nums ${
+                  validation.allyCount >= 16 ? "text-emerald-400" : "text-amber-300"
+                }`}
+              >
+                {validation.allyCount} / 16+
+              </strong>
+            </span>
+            <span>
+              Raza:{" "}
+              <strong
+                className={
+                  validation.detectedRaces.length > 1 ? "text-rose-400" : "text-slate-200"
+                }
+              >
+                {validation.detectedRaces.length === 0
+                  ? "Sin definir"
+                  : validation.detectedRaces.join(" + ")}
+              </strong>
+            </span>
+          </div>
+        )}
+
+        {validation && validation.format === format && (
           <div className="mt-2.5 space-y-1.5">
             {validation.isValid ? (
               <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-400">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Mazo legal para Primer Bloque (50 cartas).</span>
+                <span>
+                  Mazo legal en {format === "racial-edicion" ? "Racial Edición (TAR/DAR)" : "Libre"}.
+                </span>
               </div>
             ) : null}
             {validation.issues.map((issue, idx) => (
@@ -268,49 +333,59 @@ export function DeckSidebar({
                 <span className="tabular-nums text-slate-400">{group.count}</span>
               </div>
               <ul className="space-y-1">
-                {group.items.map((entry) => (
-                  <li
-                    key={entry.card.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/70 bg-slate-950/60 px-2 py-1.5 text-xs hover:border-slate-700"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onInspect(entry.card)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                {group.items.map((entry) => {
+                  const maxAllowed = getEffectiveMaxCopies(entry.card, format);
+                  const isBanned =
+                    format === "racial-edicion" &&
+                    (entry.card.banStatus === "banned" || entry.card.maxCopies === 0);
+                  return (
+                    <li
+                      key={entry.card.id}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs ${
+                        isBanned
+                          ? "border-rose-500/50 bg-rose-950/30"
+                          : "border-slate-800/70 bg-slate-950/60 hover:border-slate-700"
+                      }`}
                     >
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-amber-500/15 px-1 font-bold tabular-nums text-amber-300">
-                        {entry.quantity}
-                      </span>
-                      <span className="truncate font-medium text-slate-200 hover:text-amber-200">
-                        {entry.card.name}
-                      </span>
-                    </button>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {entry.card.cost !== null && (
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-400">
-                          {entry.card.cost}
+                      <button
+                        type="button"
+                        onClick={() => onInspect(entry.card)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-amber-500/15 px-1 font-bold tabular-nums text-amber-300">
+                          {entry.quantity}
                         </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onRemove(entry.card.id)}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-                        aria-label={`Quitar copia de ${entry.card.name}`}
-                      >
-                        <Minus className="h-3 w-3" />
+                        <span className="truncate font-medium text-slate-200 hover:text-amber-200">
+                          {entry.card.name}
+                        </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onAdd(entry.card)}
-                        disabled={entry.quantity >= entry.card.maxCopies}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-30"
-                        aria-label={`Agregar copia de ${entry.card.name}`}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {entry.card.cost !== null && (
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] tabular-nums text-slate-400">
+                            {entry.card.cost}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onRemove(entry.card.id)}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                          aria-label={`Quitar copia de ${entry.card.name}`}
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAdd(entry.card)}
+                          disabled={isBanned || entry.quantity >= maxAllowed}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300 disabled:opacity-30"
+                          aria-label={`Agregar copia de ${entry.card.name}`}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))

@@ -40,7 +40,7 @@ export async function listDecks(): Promise<DeckSummaryDTO[]> {
     id: row.id,
     name: row.name,
     description: row.description,
-    format: row.format,
+    format: row.format === "libre" ? "libre" : "racial-edicion",
     totalCards: Number.parseInt(row.total_cards, 10),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -94,8 +94,10 @@ export async function saveDeck(input: {
   id?: string;
   name: string;
   description: string;
+  format?: string;
   cards: Array<{ cardId: number; quantity: number }>;
 }): Promise<StoredDeckRecord | null> {
+  const format = input.format ?? "racial-edicion";
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -104,10 +106,10 @@ export async function saveDeck(input: {
     if (deckId) {
       const updated = await client.query<{ id: string }>(
         `UPDATE decks
-         SET name = $2, description = $3, updated_at = NOW()
+         SET name = $2, description = $3, format = $4, updated_at = NOW()
          WHERE id = $1
          RETURNING id`,
-        [deckId, input.name, input.description],
+        [deckId, input.name, input.description, format],
       );
       if (updated.rows.length === 0) {
         await client.query("ROLLBACK");
@@ -117,9 +119,9 @@ export async function saveDeck(input: {
     } else {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO decks (name, description, format)
-         VALUES ($1, $2, 'primer-bloque')
+         VALUES ($1, $2, $3)
          RETURNING id`,
-        [input.name, input.description],
+        [input.name, input.description, format],
       );
       deckId = inserted.rows[0]!.id;
     }

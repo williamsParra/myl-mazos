@@ -1,5 +1,5 @@
 import { pool } from "../db/pool.js";
-import type { CardDTO, EditionDTO, LookupItem } from "../types/domain.js";
+import type { BanlistMetaDTO, BanStatus, CardDTO, EditionDTO, LookupItem } from "../types/domain.js";
 
 export interface CardQueryFilters {
   q?: string;
@@ -8,6 +8,10 @@ export interface CardQueryFilters {
   race?: string;
   rarity?: string;
   cost?: string;
+  subtype?: string;
+  banStatus?: BanStatus;
+  hideBanned?: boolean;
+  onlyReworks?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -45,6 +49,13 @@ interface CardRow {
   keywords_mask: number;
   is_unique: boolean;
   is_basic_gold: boolean;
+  is_rework: boolean;
+  is_oro_inicial: boolean;
+  ban_status: BanStatus;
+  ban_limit: number | null;
+  subtypes: string;
+  source_tag: string;
+  printings: string[] | null;
   max_copies: number;
   image_url: string;
 }
@@ -75,6 +86,13 @@ const CARD_SELECT_SQL = `
     c.keywords_mask,
     c.is_unique,
     c.is_basic_gold,
+    c.is_rework,
+    c.is_oro_inicial,
+    c.ban_status,
+    c.ban_limit,
+    c.subtypes,
+    c.source_tag,
+    c.printings,
     c.max_copies,
     c.image_url
   FROM cards c
@@ -110,6 +128,13 @@ function mapCardRow(row: CardRow): CardDTO {
     keywordsMask: row.keywords_mask,
     isUnique: row.is_unique,
     isBasicGold: row.is_basic_gold,
+    isRework: row.is_rework,
+    isOroInicial: row.is_oro_inicial,
+    banStatus: row.ban_status,
+    banLimit: row.ban_limit,
+    subtypes: row.subtypes ?? "",
+    sourceTag: row.source_tag ?? "canonical",
+    printings: Array.isArray(row.printings) ? row.printings : [],
     maxCopies: row.max_copies,
     imageUrl: row.image_url,
   };
@@ -120,8 +145,12 @@ export async function getCatalogMeta(): Promise<{
   types: LookupItem[];
   races: LookupItem[];
   rarities: LookupItem[];
+  subtypes: string[];
+  banlistMeta: BanlistMetaDTO | null;
 }> {
-  const [editionsRes, typesRes, racesRes, raritiesRes] = await Promise.all([
+  // INNER JOIN con cards + HAVING COUNT > 0 garantiza que NUNCA aparezcan tipos (como Monumento)
+  // ni razas ajenas que tengan 0 cartas en el catálogo cargado.
+  const [editionsRes, typesRes, racesRes, raritiesRes, subtypesRes, banMetaRes] = await Promise.all([
     pool.query<{
       id: number;
       slug: string;
@@ -140,13 +169,45 @@ export async function getCatalogMeta(): Promise<{
         e.synced_at,
         COUNT(c.id)::text AS card_count
       FROM editions e
-      LEFT JOIN cards c ON c.edition_id = e.id
+      INNER JOIN cards c ON c.edition_id = e.id
       GROUP BY e.id
+      HAVING COUNT(c.id) > 0
       ORDER BY e.id ASC
     `),
-    pool.query<LookupItem>("SELECT id, slug, name FROM card_types ORDER BY id ASC"),
-    pool.query<LookupItem>("SELECT id, slug, name FROM races ORDER BY name ASC"),
-    pool.query<LookupItem>("SELECT id, slug, name FROM rarities ORDER BY id ASC"),
+    pool.query<{ id: number; slug: string; name: string; card_count: string }>(`
+      SELECT t.id, t.slug, t.name, COUNT(c.id)::text AS card_count
+      FROM card_types t
+      INNER JOIN cards c ON c.type_id = t.id
+      GROUP BY t.id
+      HAVING COUNT(c.id) > 0
+      ORDER BY t.id ASC
+    `),
+    pool.query<{ id: number; slug: string; name: string; card_count: string }>(`
+      SELECT r.id, r.slug, r.name, COUNT(c.id)::text AS card_count
+      FROM races r
+      INNER JOIN cards c ON c.race_id = r.id
+      WHERE r.slug != 'noraza'
+      GROUP BY r.id
+      HAVING COUNT(c.id) > 0
+      ORDER BY r.name ASC
+    `),
+    pool.query<{ id: number; slug: string; name: string; card_count: string }>(`
+      SELECT rar.id, rar.slug, rar.name, COUNT(c.id)::text AS card_count
+      FROM rarities rar
+      INNER JOIN cards c ON c.rarity_id = rar.id
+      GROUP BY rar.id
+      HAVING COUNT(c.id) > 0
+      ORDER BY rar.id ASC
+    `),
+    pool.query<{ subtypes: string }>(`
+      SELECT DISTINCT subtypes
+      FROM cards
+      WHERE subtypes != ''
+      ORDER BY subtypes ASC
+    `),
+    pool.query<{ value: BanlistMetaDTO }>(`
+      SELECT value FROM sync_metadata WHERE key = 'banlist_meta'
+    `),
   ]);
 
   return {
@@ -159,9 +220,26 @@ export async function getCatalogMeta(): Promise<{
       syncedAt: row.synced_at.toISOString(),
       cardCount: Number.parseInt(row.card_count, 10),
     })),
-    types: typesRes.rows,
-    races: racesRes.rows,
-    rarities: raritiesRes.rows,
+    types: typesRes.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      cardCount: Number.parseInt(row.card_count, 10),
+    })),
+    races: racesRes.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      cardCount: Number.parseInt(row.card_count, 10),
+    })),
+    rarities: raritiesRes.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      cardCount: Number.parseInt(row.card_count, 10),
+    })),
+    subtypes: subtypesRes.rows.map((r) => r.subtypes),
+    banlistMeta: banMetaRes.rows[0]?.value ?? null,
   };
 }
 
@@ -177,7 +255,9 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   if (filters.q && filters.q.trim().length > 0) {
     const pattern = `%${filters.q.trim()}%`;
     const p1 = pushParam(pattern);
-    conditions.push(`(c.name ILIKE ${p1} OR c.normalized_name ILIKE ${p1} OR c.ability ILIKE ${p1})`);
+    conditions.push(
+      `(c.name ILIKE ${p1} OR c.normalized_name ILIKE ${p1} OR c.ability ILIKE ${p1} OR c.subtypes ILIKE ${p1})`,
+    );
   }
 
   if (filters.edition) {
@@ -198,6 +278,24 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   if (filters.rarity) {
     const p = pushParam(filters.rarity);
     conditions.push(`rar.slug = ${p}`);
+  }
+
+  if (filters.subtype) {
+    const p = pushParam(filters.subtype);
+    conditions.push(`LOWER(c.subtypes) = LOWER(${p})`);
+  }
+
+  if (filters.banStatus) {
+    const p = pushParam(filters.banStatus);
+    conditions.push(`c.ban_status = ${p}`);
+  }
+
+  if (filters.hideBanned) {
+    conditions.push(`c.ban_status != 'banned'`);
+  }
+
+  if (filters.onlyReworks) {
+    conditions.push(`c.is_rework = TRUE`);
   }
 
   if (filters.cost !== undefined && filters.cost !== "") {
@@ -236,7 +334,11 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   const listSql = `
     ${CARD_SELECT_SQL}
     ${whereClause}
-    ORDER BY e.id ASC, c.edid ASC, c.id ASC
+    ORDER BY
+      CASE WHEN c.ban_status = 'banned' THEN 1 ELSE 0 END ASC,
+      c.type_id ASC,
+      COALESCE(c.cost, -1) ASC,
+      c.name ASC
     LIMIT ${limitParam} OFFSET ${offsetParam}
   `;
 
@@ -288,29 +390,4 @@ export async function findCardsByNormalizedNames(
     }
   }
   return map;
-}
-
-export async function findCardByNormalizedName(
-  normalizedName: string,
-  editionSlug?: string,
-): Promise<CardDTO | null> {
-  if (editionSlug) {
-    const exact = await pool.query<CardRow>(
-      `${CARD_SELECT_SQL}
-       WHERE c.normalized_name = $1 AND e.slug = $2
-       ORDER BY c.id ASC
-       LIMIT 1`,
-      [normalizedName, editionSlug],
-    );
-    if (exact.rows[0]) return mapCardRow(exact.rows[0]);
-  }
-
-  const fallback = await pool.query<CardRow>(
-    `${CARD_SELECT_SQL}
-     WHERE c.normalized_name = $1
-     ORDER BY e.id ASC, c.id ASC
-     LIMIT 1`,
-    [normalizedName],
-  );
-  return fallback.rows[0] ? mapCardRow(fallback.rows[0]) : null;
 }

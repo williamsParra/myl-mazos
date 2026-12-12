@@ -1,7 +1,9 @@
 import type {
+  BanStatus,
   CardsPageResponse,
   CatalogMetaResponse,
   DeckDetailDTO,
+  DeckFormatMode,
   DeckStatsResult,
   DeckSummaryDTO,
   DeckValidationResult,
@@ -16,6 +18,10 @@ export interface CardQueryParams {
   race?: string;
   rarity?: string;
   cost?: string;
+  subtype?: string;
+  banStatus?: BanStatus;
+  hideBanned?: boolean;
+  onlyReworks?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -23,6 +29,7 @@ export interface CardQueryParams {
 export interface SaveDeckPayload {
   name: string;
   description: string;
+  format: DeckFormatMode;
   cards: Array<{ cardId: number; quantity: number }>;
 }
 
@@ -58,7 +65,7 @@ export const mylApi = {
     return apiFetch<CatalogMetaResponse>("/api/catalog/meta");
   },
 
-  getCards(params: CardQueryParams): Promise<CardsPageResponse> {
+  getCards(params: CardQueryParams, signal?: AbortSignal): Promise<CardsPageResponse> {
     const search = new URLSearchParams();
     if (params.q) search.set("q", params.q);
     if (params.edition) search.set("edition", params.edition);
@@ -66,10 +73,14 @@ export const mylApi = {
     if (params.race) search.set("race", params.race);
     if (params.rarity) search.set("rarity", params.rarity);
     if (params.cost !== undefined && params.cost !== "") search.set("cost", params.cost);
+    if (params.subtype) search.set("subtype", params.subtype);
+    if (params.banStatus) search.set("banStatus", params.banStatus);
+    if (params.hideBanned) search.set("hideBanned", "true");
+    if (params.onlyReworks) search.set("onlyReworks", "true");
     if (params.page) search.set("page", String(params.page));
     if (params.pageSize) search.set("pageSize", String(params.pageSize));
     const qs = search.toString();
-    return apiFetch<CardsPageResponse>(`/api/cards${qs ? `?${qs}` : ""}`);
+    return apiFetch<CardsPageResponse>(`/api/cards${qs ? `?${qs}` : ""}`, { signal });
   },
 
   syncCatalog(offline = false): Promise<SyncReport> {
@@ -109,12 +120,13 @@ export const mylApi = {
 
   analyzeDeck(
     cards: Array<{ cardId: number; quantity: number }>,
+    format: DeckFormatMode,
   ): Promise<{ validation: DeckValidationResult; stats: DeckStatsResult }> {
     return apiFetch<{ validation: DeckValidationResult; stats: DeckStatsResult }>(
       "/api/decks/analyze",
       {
         method: "POST",
-        body: JSON.stringify({ cards }),
+        body: JSON.stringify({ cards, format }),
       },
     );
   },
