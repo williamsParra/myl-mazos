@@ -18,3 +18,6 @@ build/
 
 # Local PostgreSQL volume data if mounted locally
 pgdata/
+
+# Downloaded official MyL catalog snapshots (regenerable via npm run sync:cards)
+server/data/snapshots/
