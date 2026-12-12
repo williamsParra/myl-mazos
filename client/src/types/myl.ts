@@ -28,6 +28,8 @@ export interface BanlistMetaDTO {
 }
 
 export type FunctionalRole =
+  | "evasion_unblockable"
+  | "haste_aggro"
   | "destroy"
   | "exile"
   | "bounce_shuffle"
@@ -44,6 +46,35 @@ export type FunctionalRole =
   | "sacrifice_outlet"
   | "leave_trigger"
   | "protection";
+
+export type CardTypeScope = "aliado" | "talisman" | "arma" | "totem" | "oro" | "any";
+
+export interface TargetScope {
+  cardTypes: CardTypeScope[];
+  races: string[];
+  subtypes: string[];
+  minCost: number | null;
+  maxCost: number | null;
+}
+
+export interface DeckRestrictions {
+  requiredRaces: string[];
+  requiredSubtypes: string[];
+  requiresCardTypes: CardTypeScope[];
+}
+
+export interface RampEffectSpec {
+  amount: number;
+  kind: "generate_gold" | "put_gold_in_play" | "reduce_cost" | "play_free" | "untap_gold";
+  scope: TargetScope;
+}
+
+export interface SacrificeOutletSpec {
+  action: "destroy" | "exile" | "bounce" | "shuffle";
+  targetType: CardTypeScope;
+  targetRaces: string[];
+  fromGraveyard: boolean;
+}
 
 export type TriggerType =
   | "on_enter"
@@ -107,6 +138,8 @@ export type SynergySignal =
   | "gold_synergy";
 
 export interface CardSemantics {
+  schemaVersion?: number;
+  source?: "llm" | "deterministic";
   roles: FunctionalRole[];
   triggers: TriggerType[];
   activationCosts: ActivationCostType[];
@@ -115,6 +148,11 @@ export interface CardSemantics {
   produces: SynergySignal[];
   consumes: SynergySignal[];
   referencedSubtypes: string[];
+  restrictions?: DeckRestrictions;
+  rampSpecs?: RampEffectSpec[];
+  sacrificeOutlets?: SacrificeOutletSpec[];
+  grantsUnblockable?: boolean;
+  selfExileCost?: boolean;
   summary: string;
 }
 
@@ -288,11 +326,28 @@ export interface FunctionalRoleCardRef {
 export interface FunctionalRoleBreakdown {
   role: FunctionalRole;
   label: string;
-  category: "removal" | "ventaja" | "combate" | "motor";
+  category: "presion" | "control" | "motor";
   copies: number;
   uniqueCards: number;
   percentage: number;
   cards: FunctionalRoleCardRef[];
+}
+
+export interface OffensiveMetricsSummary {
+  totalAllyStrength: number;
+  unblockableStrength: number;
+  unblockableAllies: number;
+  unblockableEnablers: number;
+  hasteStrength: number;
+  hasteAllies: number;
+  buffCopies: number;
+  directMillCopies: number;
+  realOpponentRemovalCopies: number;
+  realOpponentDestroyCopies: number;
+  realOpponentExileCopies: number;
+  realCounterShuffleCopies: number;
+  realNegateCopies: number;
+  selfExileExcludedCards: string[];
 }
 
 export interface CostCurveSplitBucket {
@@ -389,6 +444,7 @@ export interface DeckDeepAnalysisResult {
   detectedRaceName: string | null;
   detectedEditionSlug: string | null;
   functionalBreakdown: FunctionalRoleBreakdown[];
+  offensiveMetrics: OffensiveMetricsSummary;
   costCurveSplit: CostCurveSplitBucket[];
   goldAnalysis: GoldAnalysisBreakdown;
   combatProfile: CombatProfileMetrics;

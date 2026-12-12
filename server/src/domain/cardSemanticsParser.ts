@@ -2,12 +2,19 @@ import { normalizeCardName } from "./cardClassifier.js";
 import type {
   ActivationCostType,
   CardSemantics,
+  CardTypeScope,
+  DeckRestrictions,
   FunctionalRole,
   KeywordTag,
+  RampEffectSpec,
+  SacrificeOutletSpec,
   SynergySignal,
+  TargetScope,
   TriggerType,
   ZoneTag,
 } from "../types/domain.js";
+
+export const SEMANTICS_SCHEMA_VERSION = 5;
 
 export interface SemanticCardInput {
   name: string;
@@ -24,25 +31,91 @@ export interface SemanticCardInput {
 
 export const FUNCTIONAL_ROLE_META: Record<
   FunctionalRole,
-  { label: string; category: "removal" | "ventaja" | "combate" | "motor"; shortLabel: string }
+  { label: string; category: "presion" | "control" | "motor"; shortLabel: string }
 > = {
-  destroy: { label: "Destruir", category: "removal", shortLabel: "Destruir" },
-  exile: { label: "Desterrar", category: "removal", shortLabel: "Desterrar" },
-  bounce_shuffle: { label: "Barajar / Rebotar", category: "removal", shortLabel: "Barajar/Subir" },
-  negate_cancel: { label: "Anular / Cancelar", category: "removal", shortLabel: "Anular/Cancelar" },
-  draw: { label: "Robar / Acelerar", category: "ventaja", shortLabel: "Robo" },
-  tutor: { label: "Buscar (Tutor)", category: "ventaja", shortLabel: "Tutor" },
-  gold_ramp: { label: "Ramp / Oros", category: "ventaja", shortLabel: "Ramp Oro" },
-  graveyard_recursion: { label: "Recursión Cementerio", category: "motor", shortLabel: "Recursión Cem." },
-  recycle_deck: { label: "Reciclar al Mazo", category: "motor", shortLabel: "Reciclar" },
-  sacrifice_outlet: { label: "Motor de Sacrificio", category: "motor", shortLabel: "Sacrificio" },
-  leave_trigger: { label: "Disparo al Salir", category: "motor", shortLabel: "Al Salir" },
-  self_mill_discard: { label: "Alimentar Cementerio", category: "motor", shortLabel: "Self-Mill" },
-  buff: { label: "Subir Fuerza (Buff)", category: "combate", shortLabel: "+Fuerza" },
-  debuff: { label: "Debuff / Freno", category: "combate", shortLabel: "-Fuerza/Freno" },
-  mill_opponent: { label: "Daño Directo / Mill", category: "combate", shortLabel: "Botar/Mill" },
-  protection: { label: "Protección / Prevención", category: "combate", shortLabel: "Protección" },
+  // Bloque 1: Presión y Daño al Rival
+  evasion_unblockable: {
+    label: "Evasión / Imbloqueable",
+    category: "presion",
+    shortLabel: "Imbloqueable",
+  },
+  haste_aggro: {
+    label: "Furia / Ataque Inmediato",
+    category: "presion",
+    shortLabel: "Furia",
+  },
+  buff: { label: "Subir Fuerza (+Fuerza)", category: "presion", shortLabel: "+Fuerza" },
+  mill_opponent: {
+    label: "Daño Directo / Botar Rival",
+    category: "presion",
+    shortLabel: "Botar/Mill",
+  },
+
+  // Bloque 2: Control y Disrupción Real al Rival (solo efectos sobre el oponente/mesa)
+  destroy: { label: "Destruir (Rival/Mesa)", category: "control", shortLabel: "Destruir" },
+  exile: { label: "Desterrar (Rival/Mesa)", category: "control", shortLabel: "Desterrar" },
+  bounce_shuffle: {
+    label: "Barajar / Counter / Rebotar",
+    category: "control",
+    shortLabel: "Barajar/Counter",
+  },
+  negate_cancel: {
+    label: "Anular / Cancelar Habilidad",
+    category: "control",
+    shortLabel: "Anular/Cancelar",
+  },
+  debuff: { label: "Debuff / Freno de Combate", category: "control", shortLabel: "-Fuerza/Freno" },
+
+  // Bloque 3: Motores y Recursos Propios
+  draw: { label: "Robar / Acelerar Mano", category: "motor", shortLabel: "Robo" },
+  tutor: { label: "Buscar en Mazo (Tutor)", category: "motor", shortLabel: "Tutor" },
+  gold_ramp: { label: "Acelerar Oros / Ramp", category: "motor", shortLabel: "Ramp Oro" },
+  protection: {
+    label: "Protección / Prevención",
+    category: "motor",
+    shortLabel: "Protección",
+  },
+  graveyard_recursion: {
+    label: "Recursión de Cementerio",
+    category: "motor",
+    shortLabel: "Recursión Cem.",
+  },
+  recycle_deck: {
+    label: "Reciclar al Mazo Castillo",
+    category: "motor",
+    shortLabel: "Reciclar",
+  },
+  sacrifice_outlet: {
+    label: "Motor de Sacrificio",
+    category: "motor",
+    shortLabel: "Sacrificio",
+  },
+  leave_trigger: {
+    label: "Disparo Positivo al Salir",
+    category: "motor",
+    shortLabel: "Al Salir",
+  },
+  self_mill_discard: {
+    label: "Alimentar Cementerio",
+    category: "motor",
+    shortLabel: "Self-Mill",
+  },
 };
+
+const KNOWN_RACES: Array<{ slug: string; pattern: RegExp }> = [
+  { slug: "caballero", pattern: /\bcaballeros?\b/ },
+  { slug: "dragon", pattern: /\bdragones?\b|\bdragon\b/ },
+  { slug: "faerie", pattern: /\bfaer(?:ie|y)s?\b/ },
+  { slug: "heroe", pattern: /\bheroes?\b/ },
+  { slug: "olimpico", pattern: /\bolimpicos?\b/ },
+  { slug: "titan", pattern: /\btitan(?:es)?\b/ },
+  { slug: "defensor", pattern: /\bdefensor(?:es)?\b/ },
+  { slug: "desafiante", pattern: /\bdesafiantes?\b/ },
+  { slug: "sombra", pattern: /\bsombras?\b/ },
+  { slug: "eterno", pattern: /\beternos?\b/ },
+  { slug: "faraon", pattern: /\bfaraon(?:es)?\b/ },
+  { slug: "sacerdote", pattern: /\bsacerdotes?\b/ },
+];
 
 const KNOWN_SUBTYPES: Array<{ label: string; pattern: RegExp }> = [
   { label: "Draco", pattern: /\bdracos?\b/ },
@@ -58,12 +131,9 @@ const KNOWN_SUBTYPES: Array<{ label: string; pattern: RegExp }> = [
 
 const UNIQUE_NORM_REGEX = /(?:^|[.\n;!])\s*(?:carta\s+)?unica(?:\.|;|\n|$)/;
 
-// Sacrificio explícito de un Aliado propio (habilita combos con leave_trigger de Aliados)
 const OWN_SACRIFICE_ALLY_REGEX =
   /\b(?:destruir|destruye(?:s|ndo)?)\s+(?:este\s+u\s+otro\s+|otro\s+|un\s+|uno\s+de\s+tus\s+|una\s+|dos\s+|hasta\s+\w+\s+)?aliado(?:s)?(?:\s+(?:de\s+raza\s+\w+|\w+))?\s+que\s+control(?:es|as)|\bdestruye\s+(?:uno|un)\s+de\s+tus\s+aliados\b/;
 
-// Sacrificio propio de cartas que NO son Aliado de mesa (Arma/Tótem/Oro/auto-destrucción)
-// Evita falsos positivos de removal `destroy` sin generar combos falsos de sacrificio de Aliados
 const OWN_SACRIFICE_OTHER_REGEX =
   /\b(?:destruir|destruye(?:s|ndo)?)\s+(?:un|uno|una|otro|otra|este|esta)?\s*(?:(?:arma|totem|oro|carta(?:s)?)\s+que\s+control(?:es|as)|(?:este\s+(?:aliado|oro|totem|arma)|esta\s+carta))/;
 
@@ -74,10 +144,10 @@ const OWN_BOUNCE_ALLY_REGEX =
   /\b(?:subir|sube|devolver|devuelve|barajar|baraja)\s+(?:un|uno|una|otro|otra)?\s*(?:de\s+tus\s+)?aliado(?:s)?(?:\s+(?:de\s+raza\s+\w+|\w+))?\s+que\s+control(?:es|as)\b/;
 
 const SELF_EXILE_REGEX =
-  /\b(?:cuando\s+juegues\s+este\s+talisman,\s*destierralo|si\s+lo\s+haces\s+destierralo|destierra\s+esta\s+carta|desterrar\s+este\s+(?:oro|totem|aliado|arma|talisman)|destierralo\s+de\s+tu\s+reserva|puedes\s+desterrarlo)\b/;
+  /\b(?:cuando\s+juegues\s+este\s+talisman,\s*destierralo|si\s+lo\s+haces\s+destierralo|al\s+final\s+de(?:l|\s+este)\s+turno,?\s*(?:es\s+desterrad[oa]|debe\s+ser\s+desterrad[oa]|destierral[oa])|el\s+aliado\s+debe\s+ser\s+desterrad[oa]|destierra\s+esta\s+carta|desterrar\s+este\s+(?:oro|totem|aliado|arma|talisman)|destierral[oa]\s+de\s+tu\s+reserva|puedes\s+desterrarl[oa])\b/;
 
 const SELF_SHUFFLE_REGEX =
-  /\b(?:puedes\s+barajarlo\s+en\s+tu\s+mazo|baraja\s+esta\s+carta\s+en\s+tu\s+mazo|barajar\s+este\s+(?:oro|totem|aliado))\b/;
+  /\b(?:puedes\s+barajarl[oa]\s+en\s+tu\s+mazo|baraja\s+esta\s+carta\s+en\s+tu\s+mazo|barajar\s+este\s+(?:oro|totem|aliado))\b/;
 
 const EXILE_OWN_GRAVEYARD_REGEX =
   /\b(?:desterrar|destierra(?:s)?)\s+(?:una|un|dos|\d+|cualquier\s+cantidad\s+de)?\s*(?:carta(?:s)?|aliado(?:s)?|arma(?:s)?|totem(?:s)?|oro(?:s)?)(?:\s+\w+){0,2}\s+de\s+tu\s+cementerio\b/;
@@ -95,11 +165,50 @@ const OPPONENT_OPTIONAL_CLAUSE_REGEX = /\btu\s+oponente\s+puede\b/;
 const LEAVE_TRIGGER_CLAUSE_REGEX =
   /\b(?:cuando|si)\s+(?:[^,]{0,35}\s+)?(?:es|sea|fuera)\s+(?:destruid|barajad|desterrad)|cuando\s+(?:[^,]{0,30}\s+)?(?:sale|salga)\s+del\s+juego|cuando\s+entre\s+o\s+salga|al\s+salir\s+del\s+juego|al\s+ser\s+destruid/;
 
+// Penalizaciones ("Si pierde la habilidad es destruido") NO son triggers beneficiosos al salir
+const NEGATIVE_SELF_DESTROY_REGEX =
+  /\bsi\s+pierde\s+(?:su|la)\s+habilidad\s+es\s+destruid|\bal\s+final\s+de(?:l|\s+este)\s+turno[,\s]+(?:es\s+destruid|destruyel|destierral)/;
+
 function splitClauses(normAbility: string): string[] {
   return normAbility
     .split(/[.!;\n:]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/**
+ * Detecta si la cláusula ordena desterrar la PROPIA carta mencionándola por su nombre
+ * (incluso con ligeras variaciones de ortografía como "Codex Arturicus" vs "Codex Artúricos"
+ * o "desterrar a Cruz Templaria").
+ */
+function isSelfExileByCardName(clause: string, normCardName: string): boolean {
+  if (!/\bdest(?:ierra|errar|ierre|ierral[oa])\b/.test(clause)) return false;
+  if (/\boponente\b/.test(clause)) {
+    // Si tiene "para" y después destierra oponente, no es solo auto-destierro
+    const paraIdx = clause.indexOf(" para ");
+    if (paraIdx !== -1 && /\bdest(?:ierra|errar|ierre)\b/.test(clause.slice(paraIdx + 6))) {
+      return false;
+    }
+  }
+  const tokens = normCardName
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(para|como|este|esta|los|las|del|con)$/.test(w));
+  if (tokens.length === 0) return false;
+
+  // Coincidencia con el primer token significativo del nombre tras "destierra(r) (a)?"
+  const stem = tokens[0]!.slice(0, Math.min(6, tokens[0]!.length));
+  const re = new RegExp(`\\bdest(?:ierra|errar|ierre)\\s+(?:a\\s+)?${stem}`);
+  if (re.test(clause)) return true;
+
+  // Enclítico femenino/masculino cuando la cláusula menciona antes el nombre propio en tu cementerio/reserva
+  if (
+    /\b(?:en\s+tu\s+cementerio|en\s+tu\s+reserva)\b/.test(clause) &&
+    /\bpuedes\s+desterrarl[oa]\b/.test(clause)
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 function isCostOnlyDestroyClause(clause: string): boolean {
@@ -109,18 +218,23 @@ function isCostOnlyDestroyClause(clause: string): boolean {
   const paraIdx = clause.indexOf(" para ");
   if (paraIdx !== -1) {
     const afterPara = clause.slice(paraIdx + 6);
-    if (/\b(?:destru(?:ye|ir|ya|yel[oa]s?|irl[oa]s?)|sea(?:n)?\s+destruid[oa]s?)\b/.test(afterPara)) {
+    if (
+      /\b(?:destru(?:ye(?:n)?|ir|ya(?:n)?|yel[oa]s?|irl[oa]s?)|sea(?:n)?\s+destruid[oa]s?)\b/.test(
+        afterPara,
+      )
+    ) {
       return false;
     }
   }
   return true;
 }
 
-function isCostOnlyExileClause(clause: string): boolean {
+function isCostOnlyExileClause(clause: string, normCardName: string): boolean {
   const hasOwnExile =
     OWN_EXILE_ALLY_REGEX.test(clause) ||
     SELF_EXILE_REGEX.test(clause) ||
     EXILE_OWN_GRAVEYARD_REGEX.test(clause) ||
+    isSelfExileByCardName(clause, normCardName) ||
     /\b(?:desterrar|destierra)\s+(?:una|un|dos|\d+)?\s*carta(?:s)?\s+de\s+tu\s+(?:mano|mazo)\b/.test(
       clause,
     ) ||
@@ -141,6 +255,258 @@ function isCostOnlyExileClause(clause: string): boolean {
   return true;
 }
 
+function extractRacesFromText(text: string): string[] {
+  const found: string[] = [];
+  for (const r of KNOWN_RACES) {
+    if (r.pattern.test(text)) found.push(r.slug);
+  }
+  return found;
+}
+
+function extractSubtypesFromText(text: string): string[] {
+  const found: string[] = [];
+  for (const st of KNOWN_SUBTYPES) {
+    if (st.pattern.test(text)) found.push(st.label);
+  }
+  return found;
+}
+
+function extractScopeFromText(text: string): TargetScope {
+  const cardTypes = new Set<CardTypeScope>();
+  if (/\baliados?\b/.test(text)) cardTypes.add("aliado");
+  if (/\barmas?\b/.test(text)) cardTypes.add("arma");
+  if (/\btalism(?:an|anes)\b/.test(text)) cardTypes.add("talisman");
+  if (/\btotems?\b/.test(text)) cardTypes.add("totem");
+  if (/\boros?\b/.test(text) && !/\bgenera(?:r)?\s+\d+\s+oros?\b/.test(text)) {
+    cardTypes.add("oro");
+  }
+  if (cardTypes.size === 0) cardTypes.add("any");
+
+  const races = extractRacesFromText(text);
+  const subtypes = extractSubtypesFromText(text);
+
+  let minCost: number | null = null;
+  let maxCost: number | null = null;
+  const minMatch = /\bcoste\s+(\d+)\s+o\s+mas\b/.exec(text);
+  if (minMatch) minCost = Number.parseInt(minMatch[1]!, 10);
+  const maxMatch = /\bcoste\s+(\d+)\s+o\s+menos\b/.exec(text);
+  if (maxMatch) maxCost = Number.parseInt(maxMatch[1]!, 10);
+  const exactMatch = /\bcoste\s+(\d+)\b(?!\s+o\s+(?:mas|menos))/.exec(text);
+  if (exactMatch && minCost === null && maxCost === null) {
+    const c = Number.parseInt(exactMatch[1]!, 10);
+    minCost = c;
+    maxCost = c;
+  }
+
+  return {
+    cardTypes: [...cardTypes],
+    races,
+    subtypes,
+    minCost,
+    maxCost,
+  };
+}
+
+function extractRampSpecs(clauses: string[]): RampEffectSpec[] {
+  const specs: RampEffectSpec[] = [];
+
+  for (const clause of clauses) {
+    // 1. "genera(r) N oro(s) [para jugar/pagar ...]"
+    const genMatch = /\bgenera(?:r)?\s+(\d+|un|una|dos|tres)\s+oros?(.*)$/.exec(clause);
+    if (genMatch) {
+      const rawAmt = genMatch[1]!;
+      const amount =
+        rawAmt === "un" || rawAmt === "una"
+          ? 1
+          : rawAmt === "dos"
+            ? 2
+            : rawAmt === "tres"
+              ? 3
+              : Number.parseInt(rawAmt, 10) || 1;
+      const tail = (genMatch[2] ?? "").trim();
+      const paraMatch = /\bpara\s+(?:jugar|pagar|bajar|aliados|armas|totems?|talism)?(.*)$/.exec(
+        tail,
+      );
+      const scope = paraMatch
+        ? extractScopeFromText(paraMatch[0])
+        : { cardTypes: ["any" as const], races: [], subtypes: [], minCost: null, maxCost: null };
+      specs.push({ amount, kind: "generate_gold", scope });
+      continue;
+    }
+
+    // 2. "buscar/poner N oro en juego" (ramp general, aplica a cualquier carta)
+    if (
+      /\bbusca(?:r)?\s+(?:\d+|un|una)\s+oro\s+[^.]*?poner(?:lo)?\s+en\s+juego\b/.test(clause) ||
+      /\bpon(?:er)?\s+(?:\d+|un|una)\s+oro\s+[^.]*?en\s+juego\b/.test(clause)
+    ) {
+      specs.push({
+        amount: 1,
+        kind: "put_gold_in_play",
+        scope: { cardTypes: ["any"], races: [], subtypes: [], minCost: null, maxCost: null },
+      });
+      continue;
+    }
+
+    // 3. "cuesta(n) N oro(s) menos" / "reduce(n) el coste"
+    const redMatch =
+      /\b(?:cuesta(?:n)?\s+(\d+)\s+oros?\s+menos|reduce(?:n)?\s+(?:en\s+(\d+)\s+)?el\s+coste)\b/.exec(
+        clause,
+      );
+    if (redMatch) {
+      const amount = Number.parseInt(redMatch[1] ?? redMatch[2] ?? "1", 10) || 1;
+      specs.push({
+        amount,
+        kind: "reduce_cost",
+        scope: extractScopeFromText(clause),
+      });
+      continue;
+    }
+
+    // 4. "sin pagar su coste" o "buscar un Aliado ... ponerlo en tu línea de defensa/juego" (ej. Cruz Templaria)
+    if (
+      /\bsin\s+pagar\s+su\s+coste\b/.test(clause) ||
+      /\bbusca(?:r)?\s+(?:un|una)\s+(?:aliado|totem|arma)[^.]*?\bponer(?:lo|la)\s+en\s+(?:juego|tu\s+linea)\b/.test(
+        clause,
+      )
+    ) {
+      specs.push({
+        amount: 2,
+        kind: "play_free",
+        scope: extractScopeFromText(clause),
+      });
+      continue;
+    }
+
+    // 5. "agrupa(r) ... oro(s)"
+    if (/\bagrupa(?:r)?\s+(?:\d+|un|una|todos|hasta)?\s*(?:tus\s+)?oro/.test(clause)) {
+      specs.push({
+        amount: 1,
+        kind: "untap_gold",
+        scope: { cardTypes: ["any"], races: [], subtypes: [], minCost: null, maxCost: null },
+      });
+    }
+  }
+
+  return specs;
+}
+
+function extractSacrificeOutlets(clauses: string[], fromGraveyard: boolean): SacrificeOutletSpec[] {
+  const outlets: SacrificeOutletSpec[] = [];
+
+  for (const clause of clauses) {
+    if (OPPONENT_OPTIONAL_CLAUSE_REGEX.test(clause)) continue;
+    if (/\boponente\b[^,]{0,25}\b(?:destru|destierr|baraj)/.test(clause)) continue;
+
+    if (OWN_SACRIFICE_ALLY_REGEX.test(clause)) {
+      const prePara = clause.split(" para ")[0] ?? clause;
+      outlets.push({
+        action: "destroy",
+        targetType: "aliado",
+        targetRaces: extractRacesFromText(prePara),
+        fromGraveyard,
+      });
+    } else if (OWN_EXILE_ALLY_REGEX.test(clause)) {
+      const prePara = clause.split(" para ")[0] ?? clause;
+      outlets.push({
+        action: "exile",
+        targetType: "aliado",
+        targetRaces: extractRacesFromText(prePara),
+        fromGraveyard,
+      });
+    } else if (OWN_BOUNCE_ALLY_REGEX.test(clause)) {
+      const prePara = clause.split(" para ")[0] ?? clause;
+      const isShuffle = /\bbaraja(?:r)?\b/.test(prePara);
+      outlets.push({
+        action: isShuffle ? "shuffle" : "bounce",
+        targetType: "aliado",
+        targetRaces: extractRacesFromText(prePara),
+        fromGraveyard,
+      });
+    }
+  }
+
+  return outlets;
+}
+
+function extractDeckRestrictions(
+  card: SemanticCardInput,
+  norm: string,
+  rampSpecs: RampEffectSpec[],
+  sacrificeOutlets: SacrificeOutletSpec[],
+): DeckRestrictions {
+  const requiredRaces = new Set<string>();
+  const requiredSubtypes = new Set<string>();
+  const requiresCardTypes = new Set<CardTypeScope>();
+
+  // 1. Condiciones explícitas de raza ("si sólo controlas Aliados de raza X", "si controlas Aliados X")
+  const condRaceMatches = norm.matchAll(
+    /\bsi\s+(?:solo\s+)?controlas\s+(?:\d+\s+o\s+mas\s+)?aliados?\s+(?:de\s+raza\s+)?([a-z]+)/g,
+  );
+  for (const m of condRaceMatches) {
+    for (const r of extractRacesFromText(m[1] ?? "")) requiredRaces.add(r);
+  }
+
+  // 2. Cartas de soporte que solo sirven a una raza ("tus aliados de raza X ganan/son...", "para pagar Aliados de raza X")
+  if (card.typeSlug !== "aliado") {
+    const supportRaceMatches = norm.matchAll(
+      /\b(?:tus\s+(?:demas\s+)?aliados?|para\s+(?:jugar|pagar)\s+aliados?|un\s+aliado)\s+(?:de\s+raza\s+)?([a-z]+)/g,
+    );
+    for (const m of supportRaceMatches) {
+      for (const r of extractRacesFromText(m[1] ?? "")) requiredRaces.add(r);
+    }
+  }
+
+  // 3. Sacrificio de aliado restringido a una raza específica (ej. Bendición Siniestra -> Faerie)
+  for (const out of sacrificeOutlets) {
+    for (const r of out.targetRaces) requiredRaces.add(r);
+  }
+
+  // 4. Ramp restringido únicamente a un tipo de carta (ej. Herrero -> solo Armas; Amenhotep -> Tótem/Sacerdote)
+  if (rampSpecs.length > 0) {
+    const allSpecificTypes = rampSpecs.every(
+      (s) => s.scope.cardTypes.length > 0 && !s.scope.cardTypes.includes("any"),
+    );
+    if (allSpecificTypes) {
+      const uniqueTypes = new Set(rampSpecs.flatMap((s) => s.scope.cardTypes));
+      // Solo marcar requerimiento de soporte cuando exige Armas o Tótems (no Aliados, que todo mazo tiene)
+      if (uniqueTypes.size === 1 && (uniqueTypes.has("arma") || uniqueTypes.has("totem"))) {
+        for (const t of uniqueTypes) requiresCardTypes.add(t);
+      }
+    }
+    for (const s of rampSpecs) {
+      if (s.scope.races.length > 0 && s.scope.cardTypes.includes("aliado") && s.scope.cardTypes.length === 1) {
+        for (const r of s.scope.races) requiredRaces.add(r);
+      }
+    }
+  }
+
+  // 5. Condiciones de Tótem o Arma explícitas ("si controlas uno o más Tótem", "destruye un Arma que controles")
+  if (/\bsi\s+controlas\s+(?:\d+|un|uno|una|dos)(?:\s+o\s+mas)?\s+totems?\b/.test(norm)) {
+    requiresCardTypes.add("totem");
+  }
+  if (
+    /\b(?:destruye|destruir|busca(?:r)?)\s+(?:un|una)\s+arma\s+(?:que\s+controles|en\s+tu\s+mazo)\b/.test(
+      norm,
+    )
+  ) {
+    requiresCardTypes.add("arma");
+  }
+
+  // 6. Condiciones de subtipo ("si controlas 2 o más cartas Sidhe", "tus Aliados Minotauro")
+  const subtypeCond = /\b(?:si\s+controlas\s+[^,]{0,25}|tus\s+(?:demas\s+)?aliados?\s+)(draco|sir|sidhe|minotauro|amazona|goblin|musa|crom)s?\b/.exec(
+    norm,
+  );
+  if (subtypeCond) {
+    for (const st of extractSubtypesFromText(subtypeCond[1] ?? "")) requiredSubtypes.add(st);
+  }
+
+  return {
+    requiredRaces: [...requiredRaces],
+    requiredSubtypes: [...requiredSubtypes],
+    requiresCardTypes: [...requiresCardTypes],
+  };
+}
+
 function buildCompactSummary(
   roles: FunctionalRole[],
   keywords: KeywordTag[],
@@ -149,10 +515,15 @@ function buildCompactSummary(
 ): string {
   if (isBasicGold) return "Oro básico sin habilidad";
   const parts: string[] = [];
-  if (keywords.includes("imbloqueable")) parts.push("Imbloqueable");
-  if (keywords.includes("furia")) parts.push("Furia");
-  for (const role of roles.slice(0, 3)) {
-    parts.push(FUNCTIONAL_ROLE_META[role].shortLabel);
+  if (keywords.includes("imbloqueable") && !roles.includes("evasion_unblockable")) {
+    parts.push("Imbloqueable");
+  }
+  if (keywords.includes("furia") && !roles.includes("haste_aggro")) {
+    parts.push("Furia");
+  }
+  for (const role of roles.slice(0, 4)) {
+    const label = FUNCTIONAL_ROLE_META[role].shortLabel;
+    if (!parts.includes(label)) parts.push(label);
   }
   if (parts.length === 0) {
     return typeSlug === "oro" ? "Oro con habilidad pasiva" : "Efecto utilitario";
@@ -161,9 +532,9 @@ function buildCompactSummary(
 }
 
 /**
- * Parser semántico determinista para textos oficiales de Mitos y Leyendas Primer Bloque.
- * Extrae roles funcionales, disparadores, costes de activación, zonas, keywords y señales
- * produce/consume para detección de combos y recomendaciones.
+ * Parser semántico determinista v5 para textos oficiales de Mitos y Leyendas Primer Bloque.
+ * Distingue estrictamente costes propios (auto-destierro, auto-sacrificio) de efectos ofensivos
+ * y extrae restricciones de tipo/raza/coste (`restrictions`, `rampSpecs`, `sacrificeOutlets`).
  */
 export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   const rawAbility = (card.ability ?? "").trim();
@@ -195,16 +566,30 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     }
   }
 
+  const emptyRestrictions: DeckRestrictions = {
+    requiredRaces: [],
+    requiredSubtypes: [],
+    requiresCardTypes: [],
+  };
+
   if (card.isBasicGold || norm.length === 0) {
     return {
+      schemaVersion: SEMANTICS_SCHEMA_VERSION,
+      source: "deterministic",
       roles: [],
       triggers: [],
       activationCosts: [],
       keywords: [...keywords],
       zones: card.typeSlug === "oro" ? ["reserva_oros"] : [],
-      produces: card.typeSlug === "aliado" && (card.cost ?? 99) <= 3 ? ["tribal_board"] : [],
+      produces:
+        card.typeSlug === "aliado" && card.cost !== null && card.cost <= 3 ? ["tribal_board"] : [],
       consumes: card.typeSlug === "aliado" && (card.cost ?? 0) >= 5 ? ["gold_ramp"] : [],
       referencedSubtypes: [...referencedSubtypes],
+      restrictions: emptyRestrictions,
+      rampSpecs: [],
+      sacrificeOutlets: [],
+      grantsUnblockable: false,
+      selfExileCost: false,
       summary: buildCompactSummary([], [...keywords], card.typeSlug, Boolean(card.isBasicGold)),
     };
   }
@@ -212,12 +597,31 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   // =========================================================================
   // 1. KEYWORDS Y ZONAS
   // =========================================================================
-  if (/\bimbloqueable\b/.test(norm)) keywords.add("imbloqueable");
-  if (/\bpuede(?:n)?\s+atacar\s+(?:cuando|en\s+el\s+turno\s+que)\s+entra(?:n)?\s+en\s+juego\b|\bfuria\b/.test(norm)) {
-    keywords.add("furia");
+  let grantsUnblockable = false;
+  if (/\bimbloqueable\b/.test(norm)) {
+    if (
+      card.typeSlug !== "aliado" ||
+      /\b(?:otro\s+aliado|un\s+aliado|tus\s+(?:demas\s+)?aliados?|hasta\s+dos\s+aliados?)[^.]*?\bimbloqueable/.test(
+        norm,
+      )
+    ) {
+      grantsUnblockable = true;
+    } else {
+      keywords.add("imbloqueable");
+    }
+    roles.add("evasion_unblockable");
   }
-  if (/\bindestructible\b/.test(norm)) keywords.add("indestructible");
-  if (/\bindesterrable\b/.test(norm)) keywords.add("indesterrable");
+
+  if (
+    /\b(?:puede(?:n)?|debe(?:n)?)\s+atacar\s+(?:cuando|en\s+el\s+turno\s+que|el\s+turno\s+que)\s+entra(?:n)?\s+en\s+juego\b|\bfuria\b/.test(
+      norm,
+    )
+  ) {
+    keywords.add("furia");
+    roles.add("haste_aggro");
+  }
+  if (/\bindestructible/.test(norm)) keywords.add("indestructible");
+  if (/\bindesterrable/.test(norm)) keywords.add("indesterrable");
   if (/\binafectable\b|\bno\s+puede(?:n)?\s+ser\s+afectad/.test(norm)) keywords.add("inafectable");
   if (
     /\b(?:si\s+este\s+\w+\s+esta\s+en\s+tu\s+cementerio|puedes\s+jugar(?:lo|la|[^.]{1,35})?\s+desde\s+tu\s+cementerio|desde\s+tu\s+cementerio\s+sin\s+pagar)\b/.test(
@@ -236,7 +640,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   if (/\blinea\s+de\s+defensa\b/.test(norm)) zones.add("linea_defensa");
 
   // =========================================================================
-  // 2. DISPARADORES (TRIGGERS) Y COSTES POR CLÁUSULA
+  // 2. DISPARADORES (TRIGGERS) Y COSTES
   // =========================================================================
   if (/\bcuando\s+(?:[^.]{0,30}\s+)?entr[ea](?:n)?\s+en\s+juego\b|\bcuando\s+entre\s+o\s+salga\b/.test(norm)) {
     triggers.add("on_enter");
@@ -251,32 +655,25 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   ) {
     triggers.add("on_block_or_damage");
   }
-  if (/\ben\s+tu\s+fase\s+de\s+vigilia\b|\buna\s+vez\s+por\s+turno\b/.test(norm)) {
+  if (/\ben\s+tu\s+fase\s+de\s+vigilia\b/.test(norm)) {
     triggers.add("vigilia_activated");
   }
   if (/\ben\s+respuesta\b|\bguerra\s+de\s+talismanes\b/.test(norm)) {
     triggers.add("response_war");
   }
-  if (/\ben\s+(?:tu|la)\s+fase\s+final\b/.test(norm)) {
+  if (/\ben\s+(?:tu|la)\s+fase\s+final\b|\bal\s+final\s+de(?:l|\s+este)\s+turno\b/.test(norm)) {
     triggers.add("final_phase");
   }
   if (keywords.has("exhumar_cementerio")) {
     triggers.add("from_graveyard");
   }
-  if (/\bmientras\s+[^.]{0,40}\s+este\s+en\s+juego\b|\bsi\s+este\s+oro\s+esta\s+en\s+tu\s+reserva\b/.test(norm)) {
+  if (/\bmientras\s+[^.]{0,40}\s+(?:este\s+en\s+juego|controles)\b|\bsi\s+este\s+oro\s+esta\s+en\s+tu\s+reserva\b/.test(norm)) {
     triggers.add("static_aura");
   }
 
-  // Costes globales independientes del oponente
-  if (OWN_EXILE_ALLY_REGEX.test(norm)) {
-    activationCosts.add("exile_ally_own");
-  }
-  if (OWN_BOUNCE_ALLY_REGEX.test(norm)) {
-    activationCosts.add("bounce_ally_own");
-  }
-  if (EXILE_OWN_GRAVEYARD_REGEX.test(norm)) {
-    activationCosts.add("exile_graveyard");
-  }
+  if (OWN_EXILE_ALLY_REGEX.test(norm)) activationCosts.add("exile_ally_own");
+  if (OWN_BOUNCE_ALLY_REGEX.test(norm)) activationCosts.add("bounce_ally_own");
+  if (EXILE_OWN_GRAVEYARD_REGEX.test(norm)) activationCosts.add("exile_graveyard");
   if (
     /\bbota(?:r)?\s+(?:\d+|un|una|dos|tres|cuatro)\s+carta(?:s)?\s+de\s+tu\s+mazo\b|\bdesterrar\s+la\s+primera\s+carta\s+de\s+tu\s+mazo\b/.test(
       norm,
@@ -284,33 +681,36 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   ) {
     activationCosts.add("self_mill");
   }
-  if (SELF_EXILE_REGEX.test(norm)) {
-    activationCosts.add("exile_self");
-  }
-  if (SELF_SHUFFLE_REGEX.test(norm)) {
-    activationCosts.add("shuffle_self");
-  }
-  if (/\bsolo\s+controlas\s+aliados\s+de\s+raza\b|\bsi\s+todos\s+tus\s+aliados\s+son\s+de\s+raza\b/.test(norm)) {
+  if (SELF_SHUFFLE_REGEX.test(norm)) activationCosts.add("shuffle_self");
+  if (/\bsolo\s+controlas\s+aliados\s+(?:de\s+raza\s+)?\w+/.test(norm)) {
     activationCosts.add("require_tribal_only");
   }
 
+  let selfExileCost = false;
+
   // =========================================================================
-  // 3. ANÁLISIS POR CLÁUSULA (ROLES, TRIGGERS DE SALIDA Y COSTES DEPENDIENTES)
+  // 3. ANÁLISIS POR CLÁUSULA (COSTE PROPIO vs. EFECTO REAL)
   // =========================================================================
   for (const clause of clauses) {
     const isOpponentOptional = OPPONENT_OPTIONAL_CLAUSE_REGEX.test(clause);
 
-    // Trigger de salida propio por cláusula (excluyendo prevenciones y triggers sobre cartas oponentes)
+    if (SELF_EXILE_REGEX.test(clause) || isSelfExileByCardName(clause, normName)) {
+      activationCosts.add("exile_self");
+      selfExileCost = true;
+    }
+
+    // Trigger positivo al salir / ser destruido (excluyendo prevenciones, oponentes y penalizaciones como Herrero)
     if (
       LEAVE_TRIGGER_CLAUSE_REGEX.test(clause) &&
       !PREVENTION_DESTROY_REGEX.test(clause) &&
       !PREVENTION_EXILE_REGEX.test(clause) &&
+      !NEGATIVE_SELF_DESTROY_REGEX.test(clause) &&
       !/\b(?:cuando|si)\s+[^,]{0,30}\boponente\b/.test(clause)
     ) {
       triggers.add("on_leave_or_destroy");
     }
 
-    // Sacrificio propio de Aliado por cláusula (descartando sujeto oponente)
+    // Sacrificio propio de Aliado
     if (
       !isOpponentOptional &&
       !/\boponente\b[^,]{0,25}\bdestru/.test(clause) &&
@@ -319,10 +719,10 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       activationCosts.add("sac_ally_own");
     }
 
-    // Costes por cláusula (evitando cláusulas opcionales del oponente como Nudo de Isis / Loch Lein)
+    // Pagar Oro / Descartar mano propia
     if (
       !isOpponentOptional &&
-      /\bpagar\s+(?:\d+|un|una|este|el\s+coste|cualquier|dos|tres)\b|\bmover\s+este\s+oro\s+a\s+tu\s+zona\s+de\s+oro\s+pagado\b/.test(
+      /\bpagar\s+(?:\d+|un|una|este|el\s+coste|cualquier|dos|tres|a\s+\w+)\b|\bmover\s+este\s+oro\s+a\s+tu\s+zona\s+de\s+oro\s+pagado\b/.test(
         clause,
       )
     ) {
@@ -339,28 +739,29 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       activationCosts.add("discard_hand");
     }
 
-    // DESTRUIR (evitar falsos positivos de prevención, trigger al ser destruido y sacrificio propio puro)
+    // DESTRUIR RIVAL/MESA
     if (
       /\b(?:destru(?:ye(?:n)?|ir|ya(?:n)?|ira(?:n)?|yel[oa]s?|irl[oa]s?)|sea(?:n)?\s+destruid[oa]s?)\b/.test(
         clause,
       ) &&
       !PREVENTION_DESTROY_REGEX.test(clause) &&
+      !NEGATIVE_SELF_DESTROY_REGEX.test(clause) &&
       !isCostOnlyDestroyClause(clause) &&
       !/\b(?:si|cuando)\s+[^,]{0,35}\s+(?:es|sea|fuera)\s+destruid/.test(clause)
     ) {
       roles.add("destroy");
     }
 
-    // DESTERRAR (evitar falsos positivos de auto-destierro, prevención y coste propio puro)
+    // DESTERRAR RIVAL/MESA (excluye estrictamente auto-destierro por nombre, coste o fin de turno)
     if (
       /\bdest(?:ierra|errar|ierre|ierral[oa]s?|errarl[oa]s?)\b/.test(clause) &&
       !PREVENTION_EXILE_REGEX.test(clause) &&
-      !isCostOnlyExileClause(clause)
+      !isCostOnlyExileClause(clause, normName)
     ) {
       roles.add("exile");
     }
 
-    // BARAJAR / REBOTAR / FONDO DEL MAZO (removal no-destructor; excluir reciclaje, re-barajeo y mano propia)
+    // BARAJAR / COUNTER / REBOTAR (incluye Capa de Invisibilidad: "esta es barajada en su mazo castillo")
     const isGraveyardRecycle =
       /\bbaraja(?:r|lo|la)?\s+[^.]*?\bde\s+(?:tu|su)\s+cementerio\b/.test(clause) ||
       /\bde\s+tu\s+cementerio\s+en\s+tu\s+mazo\b/.test(clause);
@@ -377,6 +778,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       (/\bbaraja(?:r)?\s+(?:un|una|uno|todos|hasta|el|la)\s+[^.]*?(?:aliado|carta|arma|totem|oro|en\s+juego|oponente)/.test(
         clause,
       ) ||
+        /\bes\s+barajad[oa]\s+en\s+(?:su|el)\s+mazo\b/.test(clause) ||
         /\b(?:sube|subir|devuelve|devolver)\s+(?:un|una|todos|hasta)?\s*[^.]*?(?:oponente|en\s+juego)[^.]*?a\s+la\s+mano\b/.test(
           clause,
         ) ||
@@ -388,7 +790,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("bounce_shuffle");
     }
 
-    // ANULAR / CANCELAR HABILIDAD (excluir cláusula opcional del oponente para desactivar tu propia carta)
+    // ANULAR / CANCELAR HABILIDAD
     if (
       !isOpponentOptional &&
       ((/\banul(?:a(?:n|r|lo|la)?|e(?:n)?)\b/.test(clause) && !PREVENTION_NEGATE_REGEX.test(clause)) ||
@@ -398,9 +800,11 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("negate_cancel");
     }
 
-    // ROBAR / ACELERAR MANO
+    // ROBAR / ACELERAR MANO (incluye "robar 2" sin la palabra "cartas", como Cuna de Wurms)
     if (
-      /\brob(?:a(?:n|r)?|e(?:n)?)\s+(?:\d+|un|una|dos|tres|cuatro|tantas)?\s*carta/.test(clause) ||
+      /\brob(?:a(?:n|r)?|e(?:n)?)\s+(?:\d+|un|una|dos|tres|cuatro|tantas)(?:\s+carta)?/.test(
+        clause,
+      ) ||
       (/\bmira(?:r)?\s+las\s+\d+\s+primeras\s+cartas\s+de\s+tu\s+mazo/.test(clause) &&
         /\b(?:en|a)\s+tu\s+mano\b/.test(clause)) ||
       (/\bmostra(?:r)?\s+las\s+\d+\s+primeras\s+cartas\s+de\s+tu\s+mazo/.test(clause) &&
@@ -409,7 +813,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("draw");
     }
 
-    // BUSCAR / TUTOR (en tu mazo castillo o jugando una carta del mazo oponente bajo tu control)
+    // BUSCAR / TUTOR
     const isOpponentDeckDisrupt =
       /\bmazo\s+castillo\s+oponente\b/.test(clause) && !/\bbajo\s+tu\s+control\b/.test(clause);
     if (
@@ -425,20 +829,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("tutor");
     }
 
-    // RAMP / GENERACIÓN DE OROS / REDUCCIÓN DE COSTE / JUGAR GRATIS
-    if (
-      /\bgenera(?:r)?\s+(?:\d+|un|una|dos|tres)\s+oro/.test(clause) ||
-      /\bbusca(?:r)?\s+(?:\d+|un|una)\s+oro\s+[^.]*?poner(?:lo)?\s+en\s+juego\b/.test(clause) ||
-      /\bpon(?:er)?\s+(?:\d+|un|una)\s+oro\s+[^.]*?en\s+juego\b/.test(clause) ||
-      /\bcuesta(?:n)?\s+\d+\s+oro(?:s)?\s+menos\b/.test(clause) ||
-      /\breduce(?:n)?\s+(?:en\s+\d+\s+)?el\s+coste\b/.test(clause) ||
-      /\bsin\s+pagar\s+su\s+coste\b/.test(clause) ||
-      /\bagrupa(?:r)?\s+(?:\d+|un|una|todos|hasta)?\s*(?:tus\s+)?oro/.test(clause)
-    ) {
-      roles.add("gold_ramp");
-    }
-
-    // BUFF DE FUERZA (incluye subjuntivo gane/ganen)
+    // BUFF DE FUERZA
     if (
       /\b(?:gana(?:n|r)?|gane(?:n)?)\s+(?:\d+|un|una|dos|tres|x)\s+(?:a\s+la\s+fuerza|de\s+fuerza)\b/.test(
         clause,
@@ -462,7 +853,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("debuff");
     }
 
-    // RECURSIÓN DE CEMENTERIO (incluye "elegir ... en tu Cementerio y jugarlo")
+    // RECURSIÓN DE CEMENTERIO
     if (
       /\b(?:si\s+este\s+\w+\s+esta\s+en\s+tu\s+cementerio|jugar(?:lo|la|[^.]{1,35})?\s+desde\s+tu\s+cementerio)\b/.test(
         clause,
@@ -487,12 +878,13 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       roles.add("recycle_deck");
     }
 
-    // DAÑO DIRECTO / BOTAR / DESCARTE OPONENTE (incluye subjuntivo bote/descarte y "elegir entre descartar o botar")
+    // DAÑO DIRECTO / BOTAR / DESCARTE OPONENTE (no confundir "tu oponente destierre una de sus cartas en juego" con mill de mazo)
     if (
       !isOpponentOptional &&
-      (/\b(?:tu\s+)?oponente\s+(?:debe\s+)?(?:bota(?:r)?|bote(?:n)?|descarta(?:r)?|descarte(?:n)?|destierr[ae])\b/.test(
+      (/\b(?:tu\s+)?oponente\s+(?:debe\s+)?(?:bota(?:r)?|bote(?:n)?|descarta(?:r)?|descarte(?:n)?)\b/.test(
         clause,
       ) ||
+        /\b(?:tu\s+)?oponente\s+destierr[ae]\s+[^.]*?mazo\b/.test(clause) ||
         /\b(?:tu\s+)?oponente\s+debe\s+elegir\s+entre\s+(?:descartar|botar)\b/.test(clause) ||
         /\bcada\s+jugador\s+bota\b/.test(clause) ||
         /\bdescarta(?:r)?\s+[^.]*?mano\s+de\s+tu\s+oponente\b/.test(clause) ||
@@ -505,18 +897,20 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     // AUTO-BOTAR / ALIMENTAR CEMENTERIO PROPIO
     if (
       !isOpponentOptional &&
-      (/\bbota(?:r)?\s+(?:\d+|un|una)\s+carta(?:s)?\s+de\s+tu\s+mazo\b/.test(clause) ||
+      (/\bbota(?:r)?\s+(?:\d+|un|una|dos|tres)\s+carta(?:s)?\s+de\s+tu\s+mazo\b/.test(clause) ||
         /\bponer(?:la|lo|las|los)?\s+en\s+tu\s+cementerio\b/.test(clause) ||
-        (/\bdescarta(?:r)?\s+(?:\d+|un|una)\s+carta(?:s)?\s+de\s+tu\s+mano\b/.test(clause) &&
+        (/\bdescarta(?:r)?\s+(?:\d+|un|una|dos|tres)\s+carta(?:s)?\s+de\s+tu\s+mano\b/.test(
+          clause,
+        ) &&
           !/\boponente\b/.test(clause)) ||
         /\bpon\s+una\s+en\s+tu\s+mano\s+y\s+la\s+otra\s+en\s+tu\s+cementerio\b/.test(clause))
     ) {
       roles.add("self_mill_discard");
     }
 
-    // PROTECCIÓN / PREVENCIÓN
+    // PROTECCIÓN / PREVENCIÓN DE DAÑO (incluye Codex Arturicus: "reducir todo el daño a 0" y plurales "indestructibles")
     if (
-      /\b(?:indestructible|indesterrable|inafectable|no\s+puede(?:n)?\s+ser\s+(?:afectad|destruid|desterrad|anulad|bloquead)|preven(?:ir)?\s+que)\b/.test(
+      /\b(?:indestructibles?|indesterrables?|inafectables?|no\s+puede(?:n)?\s+ser\s+(?:afectad|destruid|desterrad|anulad|bloquead)[oa]s?|preven(?:ir)?\s+(?:que|todo\s+el\s+dano|el\s+dano)|reduc(?:ir|e)\s+(?:todo\s+)?el\s+dano\s+a\s+0)\b/.test(
         clause,
       )
     ) {
@@ -534,20 +928,27 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     roles.add("draw");
   }
 
-  // ROLES DERIVADOS DE TRIGGERS / COSTES
-  if (
-    activationCosts.has("sac_ally_own") ||
-    activationCosts.has("exile_ally_own") ||
-    activationCosts.has("bounce_ally_own")
-  ) {
+  // =========================================================================
+  // 4. EXTRACCIÓN DE ESPECIFICACIONES CON SCOPE (RAMP, SACRIFICIO, RESTRICCIONES)
+  // =========================================================================
+  const rampSpecs = extractRampSpecs(clauses);
+  if (rampSpecs.length > 0) {
+    roles.add("gold_ramp");
+  }
+
+  const sacrificeOutlets = extractSacrificeOutlets(clauses, triggers.has("from_graveyard"));
+  if (sacrificeOutlets.length > 0) {
     roles.add("sacrifice_outlet");
   }
+
   if (triggers.has("on_leave_or_destroy")) {
     roles.add("leave_trigger");
   }
 
+  const restrictions = extractDeckRestrictions(card, norm, rampSpecs, sacrificeOutlets);
+
   // =========================================================================
-  // 4. SEÑALES PRODUCE / CONSUME PARA EL MOTOR DE SINERGIAS
+  // 5. SEÑALES PRODUCE / CONSUME PARA EL MOTOR DE SINERGIAS
   // =========================================================================
   const isAlly = card.typeSlug === "aliado";
   const cost = card.cost ?? 0;
@@ -555,11 +956,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   if (triggers.has("on_leave_or_destroy")) {
     produces.add("leave_or_death_value");
   }
-  if (
-    activationCosts.has("sac_ally_own") ||
-    activationCosts.has("exile_ally_own") ||
-    activationCosts.has("bounce_ally_own")
-  ) {
+  if (sacrificeOutlets.length > 0) {
     produces.add("sac_ally_outlet");
     consumes.add("leave_or_death_value");
   }
@@ -582,10 +979,10 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     consumes.add("graveyard_fuel");
   }
 
-  if (roles.has("gold_ramp")) {
+  if (rampSpecs.length > 0) {
     produces.add("gold_ramp");
   }
-  if (card.typeSlug !== "oro" && cost >= 5) {
+  if (card.typeSlug !== "oro" && cost >= 4) {
     produces.add("high_cost_finisher");
     consumes.add("gold_ramp");
   }
@@ -603,6 +1000,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   ) {
     produces.add("etb_value");
   }
+
   const reanimatesOtherAlly =
     roles.has("graveyard_recursion") &&
     !keywords.has("exhumar_cementerio") &&
@@ -638,7 +1036,12 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   if (keywords.has("imbloqueable") || keywords.has("furia")) {
     produces.add("combat_evasion_or_haste");
   }
-  if (roles.has("buff") || triggers.has("on_attack") || triggers.has("on_block_or_damage")) {
+  if (
+    roles.has("buff") ||
+    grantsUnblockable ||
+    triggers.has("on_attack") ||
+    triggers.has("on_block_or_damage")
+  ) {
     produces.add("combat_buff_or_attack_trigger");
     if (roles.has("buff") || card.typeSlug === "arma") {
       consumes.add("combat_evasion_or_haste");
@@ -662,6 +1065,8 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   const keywordsList = [...keywords];
 
   return {
+    schemaVersion: SEMANTICS_SCHEMA_VERSION,
+    source: "deterministic",
     roles: rolesList,
     triggers: [...triggers],
     activationCosts: [...activationCosts],
@@ -670,6 +1075,11 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     produces: [...produces],
     consumes: [...consumes],
     referencedSubtypes: [...referencedSubtypes],
+    restrictions,
+    rampSpecs,
+    sacrificeOutlets,
+    grantsUnblockable,
+    selfExileCost,
     summary: buildCompactSummary(rolesList, keywordsList, card.typeSlug, Boolean(card.isBasicGold)),
   };
 }

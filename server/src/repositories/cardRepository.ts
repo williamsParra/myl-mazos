@@ -1,6 +1,7 @@
 import { pool } from "../db/pool.js";
 import { normalizeCardName } from "../domain/cardClassifier.js";
-import { parseCardSemantics } from "../domain/cardSemanticsParser.js";
+import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
+import { SEMANTICS_SCHEMA_VERSION } from "../domain/cardSemanticsParser.js";
 import type {
   BanlistMetaDTO,
   BanStatus,
@@ -121,13 +122,14 @@ const CARD_SELECT_SQL = `
 function resolveSemantics(row: CardRow): CardSemantics {
   if (
     row.semantics &&
+    row.semantics.schemaVersion === SEMANTICS_SCHEMA_VERSION &&
     Array.isArray(row.semantics.roles) &&
     Array.isArray(row.semantics.produces) &&
     Array.isArray(row.semantics.consumes)
   ) {
     return row.semantics;
   }
-  return parseCardSemantics({
+  return resolveCardSemanticsWithCache({
     name: row.name,
     typeSlug: row.type_slug,
     raceSlug: row.race_slug,

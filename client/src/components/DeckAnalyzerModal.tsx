@@ -4,11 +4,13 @@ import {
   CheckCircle2,
   Coins,
   Dices,
+  Flame,
   Info,
   Layers,
   Link2,
   Loader2,
   Plus,
+  ShieldAlert,
   Sparkles,
   Swords,
   X,
@@ -43,27 +45,25 @@ type AnalyzerTab = "overview" | "functions" | "synergies";
 
 const CATEGORY_META: Record<
   FunctionalRoleBreakdown["category"],
-  { title: string; barColor: string; badgeClass: string }
+  { title: string; subtitle: string; barColor: string; badgeClass: string }
 > = {
-  removal: {
-    title: "Removal y Control",
-    barColor: "bg-rose-500",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
-  },
-  ventaja: {
-    title: "Ventaja de Cartas y Oros",
+  presion: {
+    title: "1. Presión y Daño al Rival",
+    subtitle: "Evasión, ataque inmediato, aumento de fuerza y daño directo al Mazo Castillo rival",
     barColor: "bg-amber-400",
-    badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+    badgeClass: "border-amber-500/35 bg-amber-500/15 text-amber-200",
+  },
+  control: {
+    title: "2. Control y Disrupción Real al Rival",
+    subtitle: "Solo efectos sobre cartas/jugadas oponentes o mesa global (excluye auto-destierros y costes propios)",
+    barColor: "bg-rose-500",
+    badgeClass: "border-rose-500/35 bg-rose-500/15 text-rose-200",
   },
   motor: {
-    title: "Motores, Sacrificio y Cementerio",
-    barColor: "bg-purple-400",
-    badgeClass: "border-purple-500/30 bg-purple-500/10 text-purple-300",
-  },
-  combate: {
-    title: "Combate, Fuerza y Protección",
+    title: "3. Motores y Recursos Propios",
+    subtitle: "Robo, tutores, aceleración de Oros, protección, sacrificio y recursión de cementerio",
     barColor: "bg-cyan-400",
-    badgeClass: "border-cyan-500/30 bg-cyan-500/10 text-cyan-300",
+    badgeClass: "border-cyan-500/35 bg-cyan-500/15 text-cyan-200",
   },
 };
 
@@ -88,7 +88,7 @@ export function DeckAnalyzerModal({
   onAddCard,
   onInspectCard,
 }: DeckAnalyzerModalProps) {
-  const [tab, setTab] = useState<AnalyzerTab>("overview");
+  const [tab, setTab] = useState<AnalyzerTab>("synergies");
   const [analysis, setAnalysis] = useState<DeckDeepAnalysisResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,32 +199,8 @@ export function DeckAnalyzerModal({
           </div>
         </div>
 
-        {/* Pestañas */}
+        {/* Pestañas (Combos primero, luego Funciones/Probabilidades, luego Resumen) */}
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-slate-950/50 px-5 py-2.5">
-          <button
-            type="button"
-            onClick={() => setTab("overview")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "overview"
-                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
-                : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            Resumen y Curvas
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("functions")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-              tab === "functions"
-                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
-                : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
-            }`}
-          >
-            <Dices className="h-3.5 w-3.5" />
-            Funciones y Probabilidades
-          </button>
           <button
             type="button"
             onClick={() => setTab("synergies")}
@@ -241,6 +217,30 @@ export function DeckAnalyzerModal({
                 {analysis.internalSynergies.length}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("functions")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "functions"
+                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
+                : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
+            }`}
+          >
+            <Dices className="h-3.5 w-3.5" />
+            Funciones y Probabilidades
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("overview")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              tab === "overview"
+                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
+                : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            Resumen y Curvas
           </button>
         </div>
 
@@ -532,159 +532,241 @@ export function DeckAnalyzerModal({
               )}
 
               {/* ========================================================= */}
-              {/* TAB 2: FUNCIONES Y PROBABILIDADES                         */}
+              {/* TAB 2: FUNCIONES Y PROBABILIDADES (PRESIÓN / CONTROL / MOTOR) */}
               {/* ========================================================= */}
               {tab === "functions" && (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.25fr_1fr]">
-                  {/* Conteo funcional de habilidades */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                        Conteo por Función de Habilidades (clic para ver cartas)
-                      </h3>
-                      <span className="text-[11px] text-slate-500">
-                        Una carta puede cumplir múltiples funciones
-                      </span>
+                <div className="space-y-5">
+                  {/* Resumen rápido de Daño / Presión y Control Real al Rival */}
+                  {analysis.offensiveMetrics && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="rounded-xl border border-amber-500/30 bg-slate-950/80 p-3.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                          <Flame className="h-3.5 w-3.5" />
+                          Daño Imbloqueable
+                        </div>
+                        <div className="mt-1 text-2xl font-bold tabular-nums text-amber-200">
+                          {analysis.offensiveMetrics.unblockableStrength}
+                          <span className="ml-1.5 text-xs font-normal text-slate-400">
+                            fuerza ({analysis.offensiveMetrics.unblockableAllies} aliados)
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-400">
+                          +{analysis.offensiveMetrics.unblockableEnablers} carta(s) que otorgan Imbloqueable
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-orange-500/30 bg-slate-950/80 p-3.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-orange-300">
+                          <Swords className="h-3.5 w-3.5" />
+                          Ataque Inmediato (Furia)
+                        </div>
+                        <div className="mt-1 text-2xl font-bold tabular-nums text-orange-200">
+                          {analysis.offensiveMetrics.hasteStrength}
+                          <span className="ml-1.5 text-xs font-normal text-slate-400">
+                            fuerza ({analysis.offensiveMetrics.hasteAllies} aliados)
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-400">
+                          Fuerza total del mazo: {analysis.offensiveMetrics.totalAllyStrength} · Mill:{" "}
+                          {analysis.offensiveMetrics.directMillCopies}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-rose-500/30 bg-slate-950/80 p-3.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-rose-300">
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          Control Real al Rival
+                        </div>
+                        <div className="mt-1 text-2xl font-bold tabular-nums text-rose-200">
+                          {analysis.offensiveMetrics.realOpponentRemovalCopies}
+                          <span className="ml-1.5 text-xs font-normal text-slate-400">
+                            respuestas reales
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-400">
+                          Destruir {analysis.offensiveMetrics.realOpponentDestroyCopies} · Desterrar{" "}
+                          {analysis.offensiveMetrics.realOpponentExileCopies} · Barajar{" "}
+                          {analysis.offensiveMetrics.realCounterShuffleCopies} · Anular{" "}
+                          {analysis.offensiveMetrics.realNegateCopies}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-cyan-500/25 bg-slate-950/80 p-3.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                          <Info className="h-3.5 w-3.5" />
+                          Filtro Auto-Destierro
+                        </div>
+                        <div className="mt-1 text-xs leading-snug text-slate-300">
+                          {analysis.offensiveMetrics.selfExileExcludedCards.length > 0 ? (
+                            <>
+                              Excluidas de <em>Desterrar rival</em> por ser coste/protección propia:{" "}
+                              <span className="text-cyan-200">
+                                {analysis.offensiveMetrics.selfExileExcludedCards.join(", ")}
+                              </span>
+                              .
+                            </>
+                          ) : (
+                            "Sin cartas de auto-destierro que separar en este mazo."
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.3fr_1fr]">
+                    {/* Conteo funcional en 3 bloques */}
+                    <div className="space-y-4">
+                      {(["presion", "control", "motor"] as const).map((cat) => {
+                        const items = analysis.functionalBreakdown.filter((r) => r.category === cat);
+                        const meta = CATEGORY_META[cat];
+                        return (
+                          <div
+                            key={cat}
+                            className="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5"
+                          >
+                            <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <div className="text-xs font-bold text-slate-100">{meta.title}</div>
+                                <div className="text-[11px] text-slate-400">{meta.subtitle}</div>
+                              </div>
+                              <span
+                                className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${meta.badgeClass}`}
+                              >
+                                {items.reduce((s, i) => s + i.copies, 0)} menciones
+                              </span>
+                            </div>
+
+                            <div className="space-y-2">
+                              {items.map((roleItem) => {
+                                const isExpanded = expandedRole === roleItem.role;
+                                const barPct = Math.min(
+                                  100,
+                                  Math.round((roleItem.copies / maxRoleCopies) * 100),
+                                );
+                                return (
+                                  <div key={roleItem.role} className="rounded-lg bg-slate-900/70 p-2.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedRole((prev) =>
+                                          prev === roleItem.role ? null : roleItem.role,
+                                        )
+                                      }
+                                      className="w-full text-left"
+                                    >
+                                      <div className="flex items-center justify-between text-xs">
+                                        <span className="font-medium text-slate-200">
+                                          {roleItem.label}
+                                        </span>
+                                        <span className="tabular-nums text-slate-300">
+                                          <strong className="text-amber-300">{roleItem.copies}</strong>{" "}
+                                          copias{" "}
+                                          <span className="text-slate-500">
+                                            ({roleItem.percentage}%)
+                                          </span>
+                                        </span>
+                                      </div>
+                                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                                        <div
+                                          className={`h-full rounded-full ${meta.barColor}`}
+                                          style={{
+                                            width: `${roleItem.copies > 0 ? Math.max(4, barPct) : 0}%`,
+                                          }}
+                                        />
+                                      </div>
+                                    </button>
+
+                                    {roleItem.cards.length > 0 && (
+                                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-slate-300">
+                                        {(isExpanded
+                                          ? roleItem.cards
+                                          : roleItem.cards.slice(0, 5)
+                                        ).map((c) => (
+                                          <span
+                                            key={c.cardId}
+                                            className="rounded-md border border-slate-700/80 bg-slate-950 px-2 py-0.5 tabular-nums"
+                                          >
+                                            <strong className="text-amber-300">{c.quantity}x</strong>{" "}
+                                            {c.name}
+                                          </span>
+                                        ))}
+                                        {!isExpanded && roleItem.cards.length > 5 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setExpandedRole(roleItem.role)}
+                                            className="rounded-md border border-slate-700 px-2 py-0.5 text-amber-300 hover:border-amber-500/40"
+                                          >
+                                            +{roleItem.cards.length - 5} más
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
 
-                    {(["removal", "ventaja", "motor", "combate"] as const).map((cat) => {
-                      const items = analysis.functionalBreakdown.filter((r) => r.category === cat);
-                      const meta = CATEGORY_META[cat];
-                      return (
-                        <div
-                          key={cat}
-                          className="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5"
-                        >
-                          <div className="mb-2.5 flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-200">{meta.title}</span>
-                            <span
-                              className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${meta.badgeClass}`}
-                            >
-                              {items.reduce((s, i) => s + i.copies, 0)} menciones
-                            </span>
-                          </div>
+                    {/* Probabilidades Hipergeométricas de Mano Inicial */}
+                    <div className="space-y-3">
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                          Probabilidades Mano Inicial (8 cartas)
+                        </h3>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Cálculo hipergeométrico exacto sobre Mazo Castillo de{" "}
+                          <strong className="text-slate-200">
+                            {analysis.effectiveLibrarySize} cartas
+                          </strong>
+                          {analysis.hasOroInicial
+                            ? " (descontando 1 Oro Inicial que parte en Reserva)."
+                            : "."}
+                        </p>
 
-                          <div className="space-y-2">
-                            {items.map((roleItem) => {
-                              const isExpanded = expandedRole === roleItem.role;
-                              const barPct = Math.min(100, Math.round((roleItem.copies / maxRoleCopies) * 100));
-                              return (
-                                <div key={roleItem.role} className="rounded-lg bg-slate-900/70 p-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedRole((prev) =>
-                                        prev === roleItem.role ? null : roleItem.role,
-                                      )
-                                    }
-                                    className="w-full text-left"
-                                  >
-                                    <div className="flex items-center justify-between text-xs">
-                                      <span className="font-medium text-slate-200">
-                                        {roleItem.label}
-                                      </span>
-                                      <span className="tabular-nums text-slate-300">
-                                        <strong className="text-amber-300">{roleItem.copies}</strong>{" "}
-                                        copias{" "}
-                                        <span className="text-slate-500">
-                                          ({roleItem.percentage}%)
-                                        </span>
-                                      </span>
-                                    </div>
-                                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                                      <div
-                                        className={`h-full rounded-full ${meta.barColor}`}
-                                        style={{ width: `${roleItem.copies > 0 ? Math.max(4, barPct) : 0}%` }}
-                                      />
-                                    </div>
-                                  </button>
-
-                                  {isExpanded && (
-                                    <div className="mt-2 border-t border-slate-800 pt-2 text-[11px] text-slate-300">
-                                      {roleItem.cards.length === 0 ? (
-                                        <span className="text-slate-500">
-                                          Ninguna carta del mazo cumple esta función actualmente.
-                                        </span>
-                                      ) : (
-                                        <div className="flex flex-wrap gap-1.5">
-                                          {roleItem.cards.map((c) => (
-                                            <span
-                                              key={c.cardId}
-                                              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 tabular-nums"
-                                            >
-                                              <strong className="text-amber-300">{c.quantity}x</strong>{" "}
-                                              {c.name}
-                                            </span>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
+                        <div className="mt-4 space-y-3">
+                          {analysis.openingHandProbabilities.map((p) => {
+                            const color =
+                              p.status === "optimal"
+                                ? "text-emerald-300"
+                                : p.status === "acceptable"
+                                  ? "text-amber-300"
+                                  : "text-rose-300";
+                            const barColor =
+                              p.status === "optimal"
+                                ? "bg-emerald-500"
+                                : p.status === "acceptable"
+                                  ? "bg-amber-400"
+                                  : "bg-rose-500";
+                            return (
+                              <div
+                                key={p.id}
+                                className="rounded-lg border border-slate-800/80 bg-slate-900/70 p-3"
+                              >
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="font-semibold text-slate-200">{p.label}</span>
+                                  <span className={`font-bold tabular-nums ${color}`}>
+                                    {p.probability.toFixed(1)}%
+                                  </span>
                                 </div>
-                              );
-                            })}
-                          </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-800">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${barColor}`}
+                                    style={{ width: `${Math.min(100, p.probability)}%` }}
+                                  />
+                                </div>
+                                <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                                  <span>{p.description}</span>
+                                  <span className="shrink-0 pl-2 font-mono text-slate-500">
+                                    {p.poolCount} cartas
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Probabilidades Hipergeométricas de Mano Inicial */}
-                  <div className="space-y-3">
-                    <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                        Probabilidades Mano Inicial (8 cartas)
-                      </h3>
-                      <p className="mt-1 text-[11px] text-slate-400">
-                        Cálculo hipergeométrico exacto sobre Mazo Castillo de{" "}
-                        <strong className="text-slate-200">
-                          {analysis.effectiveLibrarySize} cartas
-                        </strong>
-                        {analysis.hasOroInicial
-                          ? " (descontando 1 Oro Inicial que parte en Reserva)."
-                          : "."}
-                      </p>
-
-                      <div className="mt-4 space-y-3">
-                        {analysis.openingHandProbabilities.map((p) => {
-                          const color =
-                            p.status === "optimal"
-                              ? "text-emerald-300"
-                              : p.status === "acceptable"
-                                ? "text-amber-300"
-                                : "text-rose-300";
-                          const barColor =
-                            p.status === "optimal"
-                              ? "bg-emerald-500"
-                              : p.status === "acceptable"
-                                ? "bg-amber-400"
-                                : "bg-rose-500";
-                          return (
-                            <div
-                              key={p.id}
-                              className="rounded-lg border border-slate-800/80 bg-slate-900/70 p-3"
-                            >
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-semibold text-slate-200">{p.label}</span>
-                                <span className={`font-bold tabular-nums ${color}`}>
-                                  {p.probability.toFixed(1)}%
-                                </span>
-                              </div>
-                              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-800">
-                                <div
-                                  className={`h-full rounded-full transition-all ${barColor}`}
-                                  style={{ width: `${Math.min(100, p.probability)}%` }}
-                                />
-                              </div>
-                              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-                                <span>{p.description}</span>
-                                <span className="shrink-0 pl-2 font-mono text-slate-500">
-                                  {p.poolCount} cartas
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
                       </div>
                     </div>
                   </div>

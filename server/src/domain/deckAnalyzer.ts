@@ -16,6 +16,7 @@ import type {
   FunctionalRoleBreakdown,
   FunctionalRoleCardRef,
   GoldAnalysisBreakdown,
+  OffensiveMetricsSummary,
   OpeningHandProbability,
   PrimerBloqueEditionSlug,
   TacticalArchetype,
@@ -41,16 +42,21 @@ const RACE_TO_EDITION: Record<string, PrimerBloqueEditionSlug> = {
 };
 
 const ALL_ROLES_ORDER: FunctionalRole[] = [
+  // Bloque 1: Presión y Daño al Rival
+  "evasion_unblockable",
+  "haste_aggro",
+  "buff",
+  "mill_opponent",
+  // Bloque 2: Control y Disrupción Real al Rival
   "destroy",
   "exile",
   "bounce_shuffle",
   "negate_cancel",
+  "debuff",
+  // Bloque 3: Motores y Recursos Propios
   "draw",
   "tutor",
   "gold_ramp",
-  "buff",
-  "debuff",
-  "mill_opponent",
   "protection",
   "graveyard_recursion",
   "recycle_deck",
@@ -312,6 +318,82 @@ function buildGoldAnalysis(
     drawGoldCount,
     controlGoldCount,
     recommendedRange,
+  };
+}
+
+function buildOffensiveMetrics(entries: DeckCardEntry[]): OffensiveMetricsSummary {
+  let totalAllyStrength = 0;
+  let unblockableStrength = 0;
+  let unblockableAllies = 0;
+  let unblockableEnablers = 0;
+  let hasteStrength = 0;
+  let hasteAllies = 0;
+  let buffCopies = 0;
+  let directMillCopies = 0;
+  let realOpponentRemovalCopies = 0;
+  let realOpponentDestroyCopies = 0;
+  let realOpponentExileCopies = 0;
+  let realCounterShuffleCopies = 0;
+  let realNegateCopies = 0;
+  const selfExileExcludedCards: string[] = [];
+
+  for (const entry of entries) {
+    if (entry.quantity <= 0) continue;
+    const { card, quantity } = entry;
+    const sem = ensureCardSemantics(card);
+
+    if (isAlly(card)) {
+      const str = card.damage ?? 0;
+      totalAllyStrength += str * quantity;
+      if (sem.keywords.includes("imbloqueable")) {
+        unblockableAllies += quantity;
+        unblockableStrength += str * quantity;
+      }
+      if (sem.keywords.includes("furia") || sem.roles.includes("haste_aggro")) {
+        hasteAllies += quantity;
+        hasteStrength += str * quantity;
+      }
+    }
+
+    if (sem.grantsUnblockable) {
+      unblockableEnablers += quantity;
+    }
+    if (sem.roles.includes("buff")) buffCopies += quantity;
+    if (sem.roles.includes("mill_opponent")) directMillCopies += quantity;
+
+    const isDestroy = sem.roles.includes("destroy");
+    const isExile = sem.roles.includes("exile");
+    const isBounce = sem.roles.includes("bounce_shuffle");
+    const isNegate = sem.roles.includes("negate_cancel");
+
+    if (isDestroy) realOpponentDestroyCopies += quantity;
+    if (isExile) realOpponentExileCopies += quantity;
+    if (isBounce) realCounterShuffleCopies += quantity;
+    if (isNegate) realNegateCopies += quantity;
+    if (isDestroy || isExile || isBounce || isNegate) {
+      realOpponentRemovalCopies += quantity;
+    }
+
+    if (sem.selfExileCost && !isExile) {
+      selfExileExcludedCards.push(card.name);
+    }
+  }
+
+  return {
+    totalAllyStrength,
+    unblockableStrength,
+    unblockableAllies,
+    unblockableEnablers,
+    hasteStrength,
+    hasteAllies,
+    buffCopies,
+    directMillCopies,
+    realOpponentRemovalCopies,
+    realOpponentDestroyCopies,
+    realOpponentExileCopies,
+    realCounterShuffleCopies,
+    realNegateCopies,
+    selfExileExcludedCards: [...new Set(selfExileExcludedCards)].sort((a, b) => a.localeCompare(b)),
   };
 }
 
@@ -813,6 +895,7 @@ export function analyzeDeckDeep(
 
   const { raceSlug, raceName, editionSlug } = detectDeckPrimaryRaceAndEdition(activeEntries);
   const functionalBreakdown = buildFunctionalBreakdown(activeEntries, totalCards);
+  const offensiveMetrics = buildOffensiveMetrics(activeEntries);
   const costCurveSplit = buildCostCurveSplit(activeEntries);
   const goldAnalysis = buildGoldAnalysis(activeEntries, totalCards, avgNonGoldCost);
   const combatProfile = buildCombatProfile(activeEntries);
@@ -841,6 +924,7 @@ export function analyzeDeckDeep(
     catalogCandidates,
     format,
     diagnostics,
+    raceSlug,
     12,
   );
 
@@ -852,6 +936,7 @@ export function analyzeDeckDeep(
     detectedRaceName: raceName,
     detectedEditionSlug: editionSlug,
     functionalBreakdown,
+    offensiveMetrics,
     costCurveSplit,
     goldAnalysis,
     combatProfile,

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/db/migrate.ts",
     "sync:cards": "tsx src/scripts/syncCards.ts",
+    "enrich:semantics": "tsx src/scripts/enrichSemantics.ts",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

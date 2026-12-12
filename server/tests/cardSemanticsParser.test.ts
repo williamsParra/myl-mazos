@@ -200,3 +200,130 @@ test("parseCardSemantics cubre edge cases de auditoría (subjuntivos, enclítico
   assert.ok(colonCard.roles.includes("sacrifice_outlet"));
   assert.ok(colonCard.roles.includes("destroy"));
 });
+
+test("parseCardSemantics v5 separa auto-destierros de removal rival y extrae restricciones estrictas de Herrero, Dragones y Bendición Siniestra", () => {
+  const herrero = parseCardSemantics({
+    name: "Herrero",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability: "En tu fase de vigilia, Herrero genera 2 oros para jugar armas. Si pierde la habilidad es destruido.",
+  });
+  assert.ok(herrero.roles.includes("gold_ramp"));
+  assert.ok(!herrero.roles.includes("leave_trigger"));
+  assert.deepEqual(herrero.rampSpecs?.[0]?.scope.cardTypes, ["arma"]);
+  assert.ok(herrero.restrictions?.requiresCardTypes.includes("arma"));
+
+  const dragones = parseCardSemantics({
+    name: "Dragones",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability:
+      "Sólo puedes tener un Dragones en juego. Sólo puede ser jugado desde tu mano. En tu Fase de Vigilia, puedes pagar este Oro para generar 2 oros para pagar Aliados de raza Dragón de coste 4 o más.",
+  });
+  assert.deepEqual(dragones.rampSpecs?.[0]?.scope.cardTypes, ["aliado"]);
+  assert.deepEqual(dragones.rampSpecs?.[0]?.scope.races, ["dragon"]);
+  assert.equal(dragones.rampSpecs?.[0]?.scope.minCost, 4);
+
+  const bendicion = parseCardSemantics({
+    name: "Bendicion Siniestra",
+    typeSlug: "talisman",
+    raceSlug: "noraza",
+    cost: 3,
+    damage: null,
+    ability:
+      "Cuando juegues este Talismán, destiérralo. Baraja un Aliado de raza Faerie que controles para desterrar un Aliado oponente. Luego, puedes robar una carta de tu Mazo Castillo o pon un Oro de tu Cementerio en tu Mano.",
+  });
+  assert.ok(bendicion.restrictions?.requiredRaces.includes("faerie"));
+  assert.deepEqual(bendicion.sacrificeOutlets?.[0]?.targetRaces, ["faerie"]);
+
+  const codex = parseCardSemantics({
+    name: "Codex Arturicus",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability:
+      "En la fase de asignación de daño, destierra Codex Artúricos para reducir todo el daño a 0. No puede ser usado como oro inicial. Carta Única.",
+  });
+  assert.ok(codex.roles.includes("protection"));
+  assert.ok(!codex.roles.includes("exile"));
+  assert.equal(codex.selfExileCost, true);
+
+  const corona = parseCardSemantics({
+    name: "Corona de Arturo",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability:
+      "Mientras controles 2 o más Aliados, los Oros son indestructibles. Si Corona de Arturo esta en tu Cementerio, puedes desterrarla para robar una carta de tu Mazo Castillo.",
+  });
+  assert.ok(corona.roles.includes("protection"));
+  assert.ok(corona.roles.includes("draw"));
+  assert.ok(!corona.roles.includes("exile"));
+
+  const cruz = parseCardSemantics({
+    name: "Cruz Templaria",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability:
+      "En tu fase de vigilia, puedes desterrar a Cruz Templaria, para buscar un Aliado en tu mazo castillo y ponerlo en tu línea de defensa. El Aliado debe ser desterrado al final del turno. Carta única.",
+  });
+  assert.ok(cruz.roles.includes("tutor"));
+  assert.ok(cruz.roles.includes("gold_ramp"));
+  assert.ok(!cruz.roles.includes("exile"));
+
+  const dragonDemonio = parseCardSemantics({
+    name: "Dragon Demonio",
+    typeSlug: "aliado",
+    raceSlug: "dragon",
+    cost: 0,
+    damage: 5,
+    ability:
+      "Dragón Demonio debe atacar cuando entra en juego. No puede ser afectado por Talismanes. Al final de este turno, destiérralo. Carta Única.",
+  });
+  assert.ok(dragonDemonio.roles.includes("haste_aggro"));
+  assert.ok(dragonDemonio.roles.includes("protection"));
+  assert.ok(!dragonDemonio.roles.includes("exile"));
+
+  const capa = parseCardSemantics({
+    name: "Capa de Invisibilidad",
+    typeSlug: "talisman",
+    raceSlug: "noraza",
+    cost: 2,
+    damage: null,
+    ability:
+      "En respuesta a que tu oponente baje una carta, ésta es barajada en su mazo castillo. Esta habilidad no afecta a los oros.",
+  });
+  assert.ok(capa.roles.includes("bounce_shuffle"));
+
+  const mowa = parseCardSemantics({
+    name: "Tesoro de Mowa",
+    typeSlug: "oro",
+    raceSlug: "noraza",
+    cost: null,
+    damage: null,
+    ability:
+      "Si controlas 2 o más Aliados de una misma raza, puedes pagar a Tesoro de Mowa para que un Aliado sea imbloqueable hasta la Fase Final.",
+  });
+  assert.ok(mowa.roles.includes("evasion_unblockable"));
+  assert.equal(mowa.grantsUnblockable, true);
+
+  const cuna = parseCardSemantics({
+    name: "Cuna de Wurms",
+    typeSlug: "talisman",
+    raceSlug: "noraza",
+    cost: 2,
+    damage: null,
+    ability: "Baraja un Aliado de raza Dragón que controles para robar 2.",
+  });
+  assert.ok(cuna.roles.includes("draw"));
+  assert.ok(cuna.roles.includes("sacrifice_outlet"));
+  assert.ok(cuna.restrictions?.requiredRaces.includes("dragon"));
+});

@@ -4,30 +4,36 @@ import {
   UNIQUE_MAX_COPIES,
   UNLIMITED_MAX_COPIES,
 } from "./cardClassifier.js";
-import { FUNCTIONAL_ROLE_META, parseCardSemantics } from "./cardSemanticsParser.js";
+import { resolveCardSemanticsWithCache } from "./cardSemanticsCache.js";
+import { FUNCTIONAL_ROLE_META, SEMANTICS_SCHEMA_VERSION } from "./cardSemanticsParser.js";
 import type {
   CardDTO,
   CardSemantics,
+  CardTypeScope,
   CatalogRecommendation,
   DeckCardEntry,
   DeckDiagnosticItem,
   DeckFormatMode,
   FunctionalRole,
   InternalSynergyPair,
+  RampEffectSpec,
+  SacrificeOutletSpec,
   SynergyCategory,
   SynergySignal,
+  TargetScope,
 } from "../types/domain.js";
 
 export function ensureCardSemantics(card: CardDTO): CardSemantics {
   if (
     card.semantics &&
+    card.semantics.schemaVersion === SEMANTICS_SCHEMA_VERSION &&
     Array.isArray(card.semantics.roles) &&
     Array.isArray(card.semantics.produces) &&
     Array.isArray(card.semantics.consumes)
   ) {
     return card.semantics;
   }
-  return parseCardSemantics({
+  return resolveCardSemanticsWithCache({
     name: card.name,
     typeSlug: card.typeSlug,
     raceSlug: card.raceSlug,
@@ -48,19 +54,162 @@ interface PairEvaluation {
   explanation: string;
 }
 
+interface DeckCompatibilityContext {
+  primaryRaceSlug: string | null;
+  typeCounts: Map<string, number>;
+  subtypeCounts: Map<string, number>;
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function abilityMentionsWord(ability: string, word: string): boolean {
+function abilityMentionsWord(text: string, word: string): boolean {
   const re = new RegExp(`\\b${escapeRegExp(word)}\\b`, "i");
-  return re.test(ability);
+  return re.test(text);
+}
+
+function cardHasSubtype(card: CardDTO, subtype: string): boolean {
+  if (card.subtypes && abilityMentionsWord(card.subtypes, subtype)) return true;
+  return abilityMentionsWord(card.name, subtype);
 }
 
 function getSharedSubtypes(semA: CardSemantics, semB: CardSemantics): string[] {
   if (semA.referencedSubtypes.length === 0 || semB.referencedSubtypes.length === 0) return [];
   const setB = new Set(semB.referencedSubtypes);
   return semA.referencedSubtypes.filter((st) => setB.has(st));
+}
+
+/**
+ * Comprueba matemáticamente si `target` cumple el alcance (`TargetScope`) de un efecto
+ * (tipo de carta, raza, subtipo, coste mínimo y coste máximo).
+ * Ej.: Herrero (cardTypes: ["arma"]) NO matchea con Aliados; Dragones (aliado + dragon + minCost 4)
+ * SÍ matchea con Lady Calvaur (C:7) y Kilgharrah (C:6), pero NO con Ma'arrat an-Numán (Talismán).
+ */
+export function scopeMatchesCard(scope: TargetScope, target: CardDTO): boolean {
+  if (
+    scope.cardTypes.length > 0 &&
+    !scope.cardTypes.includes("any") &&
+    !scope.cardTypes.includes(target.typeSlug as CardTypeScope)
+  ) {
+    return false;
+  }
+
+  if (scope.races.length > 0) {
+    if (target.typeSlug !== "aliado" || !scope.races.includes(target.raceSlug)) {
+      return false;
+    }
+  }
+
+  if (scope.subtypes.length > 0) {
+    if (!scope.subtypes.some((st) => cardHasSubtype(target, st))) {
+      return false;
+    }
+  }
+
+  if (scope.minCost !== null && (target.cost === null || target.cost < scope.minCost)) {
+    return false;
+  }
+  if (scope.maxCost !== null && (target.cost === null || target.cost > scope.maxCost)) {
+    return false;
+  }
+
+  return true;
+}
+
+function isRestrictionCompatibleWithAlly(sem: CardSemantics, ally: CardDTO): boolean {
+  const reqRaces = sem.restrictions?.requiredRaces ?? [];
+  if (reqRaces.length > 0 && ally.typeSlug === "aliado" && !reqRaces.includes(ally.raceSlug)) {
+    return false;
+  }
+  return true;
+}
+
+function isCandidateCompatibleWithDeck(
+  candSem: CardSemantics,
+  ctx: DeckCompatibilityContext,
+): boolean {
+  const res = candSem.restrictions;
+  if (!res) return true;
+
+  // Filtro duro de raza requerida (ej. Bendición Siniestra requiere Faerie -> excluida de mazos Dragón)
+  if (res.requiredRaces.length > 0 && ctx.primaryRaceSlug) {
+    if (!res.requiredRaces.includes(ctx.primaryRaceSlug)) {
+      return false;
+    }
+  }
+
+  // Filtro duro de tipo de carta soporte requerido (ej. Herrero requiere Armas; Wep Renpet requiere Tótems)
+  for (const reqType of res.requiresCardTypes) {
+    if (reqType === "any") continue;
+    if ((ctx.typeCounts.get(reqType) ?? 0) === 0) {
+      return false;
+    }
+  }
+
+  // Filtro duro de subtipo requerido (ej. cartas exclusivas de Sidhe/Minotauro)
+  if (res.requiredSubtypes.length > 0) {
+    const hasSome = res.requiredSubtypes.some((st) => (ctx.subtypeCounts.get(st) ?? 0) >= 2);
+    if (!hasSome) return false;
+  }
+
+  return true;
+}
+
+function findMatchingRampSpec(
+  rampSem: CardSemantics,
+  target: CardDTO,
+): RampEffectSpec | null {
+  const specs = rampSem.rampSpecs ?? [];
+  for (const spec of specs) {
+    if (scopeMatchesCard(spec.scope, target)) {
+      return spec;
+    }
+  }
+  return null;
+}
+
+function findMatchingSacrificeOutlet(
+  sacSem: CardSemantics,
+  target: CardDTO,
+): SacrificeOutletSpec | null {
+  const outlets = sacSem.sacrificeOutlets ?? [];
+  for (const out of outlets) {
+    if (out.targetType !== "any" && out.targetType !== target.typeSlug) continue;
+    if (out.targetRaces.length > 0 && !out.targetRaces.includes(target.raceSlug)) continue;
+    return out;
+  }
+  return null;
+}
+
+function describeRampScope(spec: RampEffectSpec): string {
+  const parts: string[] = [];
+  if (spec.kind === "play_free") {
+    parts.push("baja sin pagar coste");
+  } else if (spec.kind === "put_gold_in_play") {
+    parts.push("pone Oro adicional en juego");
+  } else if (spec.kind === "reduce_cost") {
+    parts.push(`reduce coste en ${spec.amount}`);
+  } else if (spec.kind === "untap_gold") {
+    parts.push("agrupa Oros");
+  } else {
+    parts.push(`genera ${spec.amount} Oros`);
+  }
+
+  const scopeBits: string[] = [];
+  if (!spec.scope.cardTypes.includes("any")) {
+    scopeBits.push(spec.scope.cardTypes.join("/"));
+  }
+  if (spec.scope.races.length > 0) {
+    scopeBits.push(`raza ${spec.scope.races.join("/")}`);
+  }
+  if (spec.scope.minCost !== null) {
+    scopeBits.push(`coste ${spec.scope.minCost}+`);
+  }
+  if (scopeBits.length > 0) {
+    parts.push(`para ${scopeBits.join(" ")}`);
+  }
+  return parts.join(" ");
 }
 
 function describeLeavePayoff(sem: CardSemantics): string {
@@ -83,6 +232,11 @@ function evaluateCardPair(
   if (cardA.id === cardB.id || cardA.normalizedName === cardB.normalizedName) return null;
   if (cardA.isBasicGold || cardB.isBasicGold) return null;
 
+  // Si una carta exige explícitamente una raza que contradice a la otra carta Aliado, no hay sinergia posible
+  if (!isRestrictionCompatibleWithAlly(semA, cardB) || !isRestrictionCompatibleWithAlly(semB, cardA)) {
+    return null;
+  }
+
   let bestScore = 0;
   let bestCategory: SynergyCategory = "Sinergia Tribal / Subtipo";
   let bestExplanation = "";
@@ -104,8 +258,6 @@ function evaluateCardPair(
     }
   };
 
-  // Helper para reglas direccionales: evalúa A→B y B→A y registra solo la mejor dirección
-  // para evitar doble suma artificial cuando ambas cartas comparten señales simétricas.
   const registerBestDirection = (
     evalDir: (
       first: CardDTO,
@@ -122,33 +274,38 @@ function evaluateCardPair(
     }
   };
 
-  // 1. SACRIFICIO PROPIO ↔ DISPARO AL SALIR / SER DESTRUIDO (Combo insignia: Lady Calvaur ↔ Draig Ifanc)
+  // 1. SACRIFICIO PROPIO ↔ DISPARO POSITIVO AL SALIR (con verificación ESTRICTA de tipo y raza)
   registerBestDirection((sacCard, sacSem, leaveCard, leaveSem) => {
-    if (
-      sacSem.produces.includes("sac_ally_outlet") &&
-      leaveSem.produces.includes("leave_or_death_value") &&
-      leaveCard.typeSlug === "aliado"
-    ) {
-      let pts = 48;
-      if (sacSem.triggers.includes("from_graveyard")) pts += 12;
-      if (leaveSem.roles.includes("gold_ramp") || leaveSem.roles.includes("draw")) pts += 10;
-      if (leaveSem.roles.includes("gold_ramp") && (sacCard.cost ?? 0) >= 5) pts += 8;
+    if (!leaveSem.roles.includes("leave_trigger") || leaveCard.typeSlug !== "aliado") return null;
+    const outlet = findMatchingSacrificeOutlet(sacSem, leaveCard);
+    if (!outlet) return null;
 
-      const leavePayoff = describeLeavePayoff(leaveSem);
-      const fromGyNote = sacSem.triggers.includes("from_graveyard") ? " desde el Cementerio" : "";
-      const costRampNote =
-        leaveSem.roles.includes("gold_ramp") && (sacCard.cost ?? 0) >= 5
-          ? ` Además, el Oro extra te acerca a pagar el coste ${sacCard.cost} de ${sacCard.name}.`
-          : "";
+    let pts = 50;
+    if (outlet.fromGraveyard) pts += 12;
+    if (leaveSem.roles.includes("gold_ramp") || leaveSem.roles.includes("draw")) pts += 10;
+    if (leaveSem.roles.includes("gold_ramp") && (sacCard.cost ?? 0) >= 5) pts += 8;
 
-      return {
-        points: pts,
-        category: "Sacrificio + Salida",
-        signals: ["sac_ally_outlet", "leave_or_death_value"],
-        explanation: `${sacCard.name} puede sacrificar/remover a ${leaveCard.name}${fromGyNote}, disparando su efecto al salir del juego para ${leavePayoff}.${costRampNote}`,
-      };
-    }
-    return null;
+    const verb =
+      outlet.action === "shuffle"
+        ? "barajar"
+        : outlet.action === "bounce"
+          ? "subir a la mano"
+          : outlet.action === "exile"
+            ? "desterrar"
+            : "sacrificar";
+    const fromGyNote = outlet.fromGraveyard ? " desde el Cementerio" : "";
+    const leavePayoff = describeLeavePayoff(leaveSem);
+    const costRampNote =
+      leaveSem.roles.includes("gold_ramp") && (sacCard.cost ?? 0) >= 5
+        ? ` Además, el Oro extra te acerca a pagar el coste ${sacCard.cost} de ${sacCard.name}.`
+        : "";
+
+    return {
+      points: pts,
+      category: "Sacrificio + Salida",
+      signals: ["sac_ally_outlet", "leave_or_death_value"],
+      explanation: `${sacCard.name} puede ${verb} a ${leaveCard.name}${fromGyNote}, disparando su efecto al salir del juego para ${leavePayoff}.${costRampNote}`,
+    };
   });
 
   // 2. MOTOR DE CEMENTERIO (Alimentador ↔ Payoff / Recursión / Exhumar)
@@ -168,19 +325,29 @@ function evaluateCardPair(
         points: pts,
         category: "Motor de Cementerio",
         signals: ["graveyard_fuel", "graveyard_payoff"],
-        explanation: `${fuelCard.name} alimenta tu Cementerio (descarte/auto-botar/sacrificio) para habilitar el valor de cementerio de ${payCard.name}.`,
+        explanation: `${fuelCard.name} alimenta tu Cementerio para potenciar la recursión/efecto de cementerio de ${payCard.name}.`,
       };
     }
     return null;
   });
 
-  // 3. REBOTAR / REANIMAR ALIADO ↔ EFECTO POTENTE AL ENTRAR (ETB)
+  // 3. REBOTAR / REANIMAR OTRO ALIADO ↔ EFECTO POTENTE AL ENTRAR (ETB)
   registerBestDirection((loopCard, loopSem, etbCard, etbSem) => {
     if (
       loopSem.produces.includes("bounce_or_reanimate_ally") &&
       etbSem.produces.includes("etb_value") &&
       etbCard.typeSlug === "aliado"
     ) {
+      // Si el loop es mediante bounce propio, validar que la raza del aliado coincida
+      const bounceOut = (loopSem.sacrificeOutlets ?? []).find((o) => o.action === "bounce");
+      if (
+        bounceOut &&
+        bounceOut.targetRaces.length > 0 &&
+        !bounceOut.targetRaces.includes(etbCard.raceSlug)
+      ) {
+        return null;
+      }
+
       const pts = 34 + (etbSem.roles.includes("draw") || etbSem.roles.includes("exile") ? 6 : 0);
       return {
         points: pts,
@@ -192,36 +359,49 @@ function evaluateCardPair(
     return null;
   });
 
-  // 4. RAMP DE OROS ↔ FINISHER DE COSTE ALTO (≥ 5)
-  registerBestDirection((rampCard, rampSem, bigCard, bigSem) => {
-    if (
-      rampSem.produces.includes("gold_ramp") &&
-      bigSem.produces.includes("high_cost_finisher") &&
-      (bigCard.cost ?? 0) >= 5
-    ) {
-      const pts = 24 + ((bigCard.cost ?? 5) >= 6 ? 8 : 3) + (rampCard.typeSlug === "oro" ? 4 : 0);
-      return {
-        points: pts,
-        category: "Ramp + Finisher",
-        signals: ["gold_ramp", "high_cost_finisher"],
-        explanation: `${rampCard.name} acelera tus Oros para bajar antes a ${bigCard.name} (Coste ${bigCard.cost}).`,
-      };
-    }
-    return null;
+  // 4. RAMP DE OROS ↔ FINISHER / OBJETIVO COMPATIBLE (VERIFICACIÓN ESTRICTA DE SCOPE)
+  // Herrero (solo Armas) jamás matcheará con Lady Calvaur/Kilgharrah; Dragones (Aliado Dragón C4+) jamás matcheará con Ma'arrat!
+  registerBestDirection((rampCard, rampSem, bigCard) => {
+    if (bigCard.typeSlug === "oro" || bigCard.cost === null) return null;
+    const matchedSpec = findMatchingRampSpec(rampSem, bigCard);
+    if (!matchedSpec) return null;
+
+    const isSpecializedScope =
+      !matchedSpec.scope.cardTypes.includes("any") ||
+      matchedSpec.scope.races.length > 0 ||
+      matchedSpec.scope.minCost !== null;
+    const minInterestingCost =
+      matchedSpec.scope.cardTypes.includes("arma") || matchedSpec.scope.cardTypes.includes("totem")
+        ? 2
+        : isSpecializedScope
+          ? 4
+          : 5;
+
+    if (bigCard.cost < minInterestingCost) return null;
+
+    const pts =
+      26 +
+      (bigCard.cost >= 6 ? 10 : bigCard.cost >= 5 ? 6 : 3) +
+      (isSpecializedScope ? 8 : 0) +
+      (rampCard.typeSlug === "oro" ? 4 : 0);
+
+    const desc = describeRampScope(matchedSpec);
+    return {
+      points: pts,
+      category: "Ramp + Finisher",
+      signals: ["gold_ramp", "high_cost_finisher"],
+      explanation: `${rampCard.name} (${desc}) acelera directamente la bajada de ${bigCard.name} (Coste ${bigCard.cost}).`,
+    };
   });
 
-  // 5. SUBTIPO COMPARTIDO (Draco, Sir, Minotauro, Sidhe, etc.) con pertenencia real y límite de palabra
+  // 5. SUBTIPO COMPARTIDO (Draco, Sir, Minotauro, Sidhe, etc.) con pertenencia real
   const sharedSubtypes = getSharedSubtypes(semA, semB);
   if (sharedSubtypes.length > 0) {
-    const hasOwnSubtype = (card: CardDTO, st: string): boolean => {
-      if (card.subtypes && abilityMentionsWord(card.subtypes, st)) return true;
-      return abilityMentionsWord(card.name, st);
-    };
     const aMatchedSubtype = sharedSubtypes.find(
-      (st) => abilityMentionsWord(cardA.ability, st) && hasOwnSubtype(cardB, st),
+      (st) => abilityMentionsWord(cardA.ability, st) && cardHasSubtype(cardB, st),
     );
     const bMatchedSubtype = sharedSubtypes.find(
-      (st) => abilityMentionsWord(cardB.ability, st) && hasOwnSubtype(cardA, st),
+      (st) => abilityMentionsWord(cardB.ability, st) && cardHasSubtype(cardA, st),
     );
     if (aMatchedSubtype || bMatchedSubtype) {
       const payoff = aMatchedSubtype ? cardA : cardB;
@@ -237,25 +417,43 @@ function evaluateCardPair(
     }
   }
 
-  // 6. COMBATE Y EVASIÓN (Imbloqueable/Furia ↔ Buff de Fuerza o Arma)
-  registerBestDirection((evadeCard, evadeSem, buffCard, buffSem) => {
+  // 6. COMBATE Y EVASIÓN:
+  // a) Otorgar Imbloqueable (ej. Tesoro de Mowa) + Aliado de alta fuerza NO-imbloqueable (ej. Vouivre F:5, Dragón Demonio F:5)
+  // b) Buff de fuerza / Arma + Aliado Imbloqueable o Furia
+  registerBestDirection((enablerCard, enablerSem, allyCard, allySem) => {
+    if (allyCard.typeSlug !== "aliado") return null;
+
     if (
-      evadeCard.typeSlug === "aliado" &&
-      evadeSem.produces.includes("combat_evasion_or_haste") &&
-      buffSem.roles.includes("buff") &&
-      (buffCard.typeSlug === "arma" ||
-        buffCard.typeSlug === "talisman" ||
-        buffCard.typeSlug === "totem" ||
-        buffCard.typeSlug === "oro")
+      enablerSem.grantsUnblockable &&
+      !allySem.keywords.includes("imbloqueable") &&
+      (allyCard.damage ?? 0) >= 4
     ) {
-      const kw = evadeSem.keywords.includes("imbloqueable") ? "Imbloqueable" : "Furia";
+      const pts = 26 + ((allyCard.damage ?? 0) >= 5 ? 6 : 0);
       return {
-        points: 22,
+        points: pts,
         category: "Combate y Evasión",
         signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
-        explanation: `${buffCard.name} amplifica el daño directo de ${evadeCard.name} (${kw}) para cerrar partidas más rápido.`,
+        explanation: `${enablerCard.name} otorga Imbloqueable a ${allyCard.name} (Fuerza ${allyCard.damage}) para conectar daño directo al Mazo Castillo rival.`,
       };
     }
+
+    if (
+      allySem.produces.includes("combat_evasion_or_haste") &&
+      enablerSem.roles.includes("buff") &&
+      (enablerCard.typeSlug === "arma" ||
+        enablerCard.typeSlug === "talisman" ||
+        enablerCard.typeSlug === "totem" ||
+        enablerCard.typeSlug === "oro")
+    ) {
+      const kw = allySem.keywords.includes("imbloqueable") ? "Imbloqueable" : "Furia";
+      return {
+        points: 24,
+        category: "Combate y Evasión",
+        signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
+        explanation: `${enablerCard.name} amplifica la fuerza de ${allyCard.name} (${kw}) para acelerar el cierre de partida.`,
+      };
+    }
+
     return null;
   });
 
@@ -267,7 +465,7 @@ function evaluateCardPair(
     const weapon = cardA.typeSlug === "arma" ? cardA : cardB;
     const enabler = cardA.typeSlug === "arma" ? cardB : cardA;
     register(
-      28,
+      30,
       "Soporte Especializado",
       ["weapon_synergy"],
       `${enabler.name} busca, acelera o aprovecha directamente el Arma ${weapon.name}.`,
@@ -280,7 +478,7 @@ function evaluateCardPair(
     const totem = cardA.typeSlug === "totem" ? cardA : cardB;
     const enabler = cardA.typeSlug === "totem" ? cardB : cardA;
     register(
-      28,
+      30,
       "Soporte Especializado",
       ["totem_synergy"],
       `${enabler.name} sinergiza directamente con el Tótem ${totem.name}.`,
@@ -311,7 +509,8 @@ function evaluateCardPair(
 }
 
 /**
- * Detecta combinaciones internas entre las cartas presentes en el mazo.
+ * Detecta combinaciones internas reales entre las cartas presentes en el mazo,
+ * validando estrictamente restricciones de raza, tipo de carta y coste.
  */
 export function detectInternalSynergies(
   entries: DeckCardEntry[],
@@ -360,7 +559,6 @@ export function detectInternalSynergies(
     return `${x.cardA.name}${x.cardB.name}`.localeCompare(`${y.cardA.name}${y.cardB.name}`);
   });
 
-  // Limitar repetición excesiva de una misma carta en el top para mostrar variedad útil
   const selected: InternalSynergyPair[] = [];
   const cardAppearances = new Map<number, number>();
   for (const pair of pairs) {
@@ -377,30 +575,49 @@ export function detectInternalSynergies(
 }
 
 /**
- * Recomienda cartas legales del catálogo que complementen el mazo actual,
- * ponderando sinergias directas con cartas clave + cobertura de brechas detectadas.
+ * Recomienda cartas legales y 100% compatibles con la raza, tipos y plan del mazo actual,
+ * bloqueando cartas de otras razas (ej. Bendición Siniestra en mazos Dragón) o soporte sin objetivos (ej. Herrero sin Armas).
  */
 export function recommendSynergisticCards(
   entries: DeckCardEntry[],
   candidates: CardDTO[],
   format: DeckFormatMode,
   diagnostics: DeckDiagnosticItem[],
+  primaryRaceSlug: string | null = null,
   limit: number = 12,
 ): CatalogRecommendation[] {
   const activeEntries = entries.filter((e) => e.quantity > 0);
   if (activeEntries.length === 0 || candidates.length === 0) return [];
 
   const deckQtyByNorm = new Map<string, number>();
+  const typeCounts = new Map<string, number>();
+  const subtypeCounts = new Map<string, number>();
+
   for (const e of activeEntries) {
     deckQtyByNorm.set(
       e.card.normalizedName,
       (deckQtyByNorm.get(e.card.normalizedName) ?? 0) + e.quantity,
     );
+    typeCounts.set(e.card.typeSlug, (typeCounts.get(e.card.typeSlug) ?? 0) + e.quantity);
   }
 
   const deckWithSem = activeEntries
     .filter((e) => !e.card.isBasicGold)
     .map((e) => ({ card: e.card, sem: ensureCardSemantics(e.card), qty: e.quantity }));
+
+  for (const item of deckWithSem) {
+    for (const st of item.sem.referencedSubtypes) {
+      if (cardHasSubtype(item.card, st)) {
+        subtypeCounts.set(st, (subtypeCounts.get(st) ?? 0) + item.qty);
+      }
+    }
+  }
+
+  const compatCtx: DeckCompatibilityContext = {
+    primaryRaceSlug,
+    typeCounts,
+    subtypeCounts,
+  };
 
   const neededRoles = new Set<FunctionalRole>();
   for (const diag of diagnostics) {
@@ -409,12 +626,6 @@ export function recommendSynergisticCards(
     }
   }
 
-  const subtypeCounts = new Map<string, number>();
-  for (const item of deckWithSem) {
-    for (const st of item.sem.referencedSubtypes) {
-      subtypeCounts.set(st, (subtypeCounts.get(st) ?? 0) + item.qty);
-    }
-  }
   const primarySubtypes = [...subtypeCounts.entries()]
     .filter(([, count]) => count >= 4)
     .map(([st]) => st);
@@ -447,6 +658,11 @@ export function recommendSynergisticCards(
       candSem.produces.length === 0 &&
       candSem.consumes.length === 0
     ) {
+      continue;
+    }
+
+    // FILTRO DURO DE COMPATIBILIDAD: bloquea cartas de otra raza o que exigen Armas/Tótems inexistentes
+    if (!isCandidateCompatibleWithDeck(candSem, compatCtx)) {
       continue;
     }
 
@@ -487,7 +703,21 @@ export function recommendSynergisticCards(
       reasons.push(`Refuerza áreas con baja cobertura en tu mazo: ${labels}.`);
     }
 
-    const matchedSubtype = primarySubtypes.find((st) => candSem.referencedSubtypes.includes(st));
+    // Bonus a soporte diseñado específicamente para la raza del mazo (ej. Aliento de Luz / Cuna de Wurms en Dragón)
+    if (
+      primaryRaceSlug &&
+      candidate.typeSlug !== "aliado" &&
+      (candSem.restrictions?.requiredRaces ?? []).includes(primaryRaceSlug)
+    ) {
+      score += 18;
+      if (reasons.length < 2) {
+        reasons.push(`Carta de soporte diseñada específicamente para tu raza.`);
+      }
+    }
+
+    const matchedSubtype = primarySubtypes.find(
+      (st) => cardHasSubtype(candidate, st) || abilityMentionsWord(candidate.ability, st),
+    );
     if (matchedSubtype) {
       score += 18;
       if (reasons.length < 2) {

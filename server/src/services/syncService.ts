@@ -7,7 +7,7 @@ import { env } from "../config/env.js";
 import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
 import { MISSING_ABILITIES_2025_2026 } from "../data/missingAbilities2025_2026.js";
 import { pool } from "../db/pool.js";
-import { parseCardSemantics } from "../domain/cardSemanticsParser.js";
+import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
 import {
   classifyPrimerBloqueCard,
   cleanText,
@@ -351,7 +351,7 @@ interface CanonicalCardRecord {
   printings: string[];
   imageUrl: string;
   rawJson: Record<string, unknown>;
-  semantics?: ReturnType<typeof parseCardSemantics>;
+  semantics?: ReturnType<typeof resolveCardSemanticsWithCache>;
 }
 
 export interface EditionSyncSummary {
@@ -1273,7 +1273,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
   }
   for (const record of canonicalMap.values()) {
     computeFinalCardLimits(record, banMap);
-    record.semantics = parseCardSemantics({
+    record.semantics = resolveCardSemanticsWithCache({
       name: record.name,
       typeSlug: record.typeSlug,
       raceSlug: record.raceSlug,

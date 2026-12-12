@@ -178,3 +178,117 @@ test("analyzeDeckDeep detecta Draig Ifanc ↔ Lady Calvaur como combo principal 
   assert.ok(recNames.includes("Draco Pútrido"));
   assert.ok(!recNames.includes("Juglares"));
 });
+
+test("synergyEngine v5 bloquea combos falsos: Herrero+Aliado, Dragones+Talismán y Bendición Siniestra en mazo Dragón", () => {
+  const herrero = makeCard({
+    id: 20,
+    name: "Herrero",
+    typeId: 5,
+    typeSlug: "oro",
+    typeName: "Oro",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: null,
+    damage: null,
+    ability: "En tu fase de vigilia, Herrero genera 2 oros para jugar armas. Si pierde la habilidad es destruido.",
+  });
+  const dragones = makeCard({
+    id: 21,
+    name: "Dragones",
+    typeId: 5,
+    typeSlug: "oro",
+    typeName: "Oro",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: null,
+    damage: null,
+    ability:
+      "En tu Fase de Vigilia, puedes pagar este Oro para generar 2 oros para pagar Aliados de raza Dragón de coste 4 o más.",
+  });
+  const ladyCalvaur = makeCard({
+    id: 22,
+    name: "Lady Calvaur",
+    cost: 7,
+    damage: 7,
+    ability:
+      "Imbloqueable. Cuando entra en juego, destierra hasta dos cartas oponentes en juego que no sean Oros. En tu Fase de Vigilia, si este Aliado está en tu Cementerio, puedes destruir un Aliado de raza Dragón que controles para ponerlo en tu Mano.",
+  });
+  const maArrat = makeCard({
+    id: 23,
+    name: "Ma Arrat An-Numan",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 6,
+    damage: null,
+    ability: "Destierra todos los aliados en juego.",
+  });
+  const draigIfanc = makeCard({
+    id: 24,
+    name: "Draig Ifanc",
+    cost: 3,
+    damage: 2,
+    ability:
+      "Cuando Draig Ifanc entra en juego, puedes robar una carta. Si Draig Ifanc es destruido o barajado del juego y sólo controlabas Aliados Dragón, puedes buscar un oro en tu Mazo Castillo y ponerlo en juego.",
+  });
+
+  const bendicionSiniestra = makeCard({
+    id: 30,
+    name: "Bendicion Siniestra",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "Cuando juegues este Talismán, destiérralo. Baraja un Aliado de raza Faerie que controles para desterrar un Aliado oponente.",
+  });
+  const cunaDeWurms = makeCard({
+    id: 31,
+    name: "Cuna de Wurms",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability: "Baraja un Aliado de raza Dragón que controles para robar 2.",
+  });
+
+  const result = analyzeDeckDeep(
+    [
+      { card: herrero, quantity: 1 },
+      { card: dragones, quantity: 1 },
+      { card: ladyCalvaur, quantity: 3 },
+      { card: maArrat, quantity: 1 },
+      { card: draigIfanc, quantity: 3 },
+    ],
+    "racial-edicion",
+    [bendicionSiniestra, cunaDeWurms],
+  );
+
+  const pairKeys = result.internalSynergies.map((p) =>
+    [p.cardA.name, p.cardB.name].sort().join(" <-> "),
+  );
+
+  // Herrero (solo Armas) NO puede emparejarse con Lady Calvaur ni con ningún Aliado
+  assert.ok(!pairKeys.includes("Herrero <-> Lady Calvaur"));
+  // Dragones (solo Aliados Dragón C4+) SÍ empareja con Lady Calvaur, NO con Ma Arrat An-Numan (Talismán)
+  assert.ok(pairKeys.includes("Dragones <-> Lady Calvaur"));
+  assert.ok(!pairKeys.includes("Dragones <-> Ma Arrat An-Numan"));
+
+  // Recomendaciones: Bendición Siniestra (Faerie) bloqueada; Cuna de Wurms (Dragón) recomendada
+  const recNames = result.recommendations.map((r) => r.card.name);
+  assert.ok(!recNames.includes("Bendicion Siniestra"));
+  assert.ok(recNames.includes("Cuna de Wurms"));
+});
