@@ -6,7 +6,9 @@ import type {
   DeckRestrictions,
   FunctionalRole,
   KeywordTag,
+  LeaveEventType,
   RampEffectSpec,
+  RecursionOrTutorSpec,
   SacrificeOutletSpec,
   SynergySignal,
   TargetScope,
@@ -14,7 +16,7 @@ import type {
   ZoneTag,
 } from "../types/domain.js";
 
-export const SEMANTICS_SCHEMA_VERSION = 5;
+export const SEMANTICS_SCHEMA_VERSION = 6;
 
 export interface SemanticCardInput {
   name: string;
@@ -271,6 +273,118 @@ function extractSubtypesFromText(text: string): string[] {
   return found;
 }
 
+const GENERIC_CARD_QUALIFIERS = new Set([
+  "de",
+  "del",
+  "en",
+  "al",
+  "con",
+  "sin",
+  "que",
+  "por",
+  "para",
+  "oponente",
+  "rival",
+  "mas",
+  "menos",
+  "igual",
+  "menor",
+  "mayor",
+  "copia",
+  "primera",
+  "segunda",
+  "tercera",
+  "unica",
+  "aliado",
+  "aliados",
+  "arma",
+  "armas",
+  "talisman",
+  "talismanes",
+  "totem",
+  "totems",
+  "oro",
+  "oros",
+  "carta",
+  "cartas",
+  "coste",
+  "fuerza",
+  "raza",
+  "juego",
+  "mano",
+  "cementerio",
+  "mazo",
+  "destierro",
+  "tipo",
+  "otro",
+  "otra",
+  "propia",
+  "propio",
+  "basico",
+  "inicial",
+  "adicional",
+  "mostrada",
+  "descartada",
+  "elegida",
+  "elegido",
+]);
+
+function extractRequiredNameToken(text: string): string | null {
+  // Detecta patrones de arquetipo por nombre como "una carta Fiesta", "cartas Fiesta", "una carta Tótem" (excluyendo genéricos)
+  const m = /\b(?:una|un|dos|tres|\d+)?\s*cartas?\s+([a-z]{4,})\b/.exec(text);
+  if (!m?.[1]) return null;
+  const token = m[1];
+  if (GENERIC_CARD_QUALIFIERS.has(token)) return null;
+  // Ignorar si es un subtipo o raza ya reconocido
+  if (KNOWN_RACES.some((r) => r.pattern.test(token))) return null;
+  if (KNOWN_SUBTYPES.some((s) => s.pattern.test(token))) return null;
+  return token;
+}
+
+function isSelfActionByName(clause: string, normCardName: string): boolean {
+  const tokens = normCardName
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(para|como|este|esta|los|las|del|con)$/.test(w));
+  if (tokens.length === 0) return false;
+  const stem = tokens[0]!.slice(0, Math.min(6, tokens[0]!.length));
+  const re = new RegExp(`\\b(?:destru(?:ye|ir)|dest(?:ierra|errar)|baraj(?:a|ar))\\s+(?:a\\s+)?${stem}`);
+  return re.test(clause);
+}
+
+export function extractLeaveTriggerEvents(clauses: string[], normCardName: string): LeaveEventType[] {
+  const events = new Set<LeaveEventType>();
+
+  for (const clause of clauses) {
+    if (PREVENTION_DESTROY_REGEX.test(clause) || PREVENTION_EXILE_REGEX.test(clause)) continue;
+    if (NEGATIVE_SELF_DESTROY_REGEX.test(clause)) continue;
+    if (/\b(?:cuando|si)\s+[^,]{0,30}\boponente\b/.test(clause)) continue;
+    if (/\bpuedes\s+destruir\b/.test(clause) && isSelfActionByName(clause, normCardName)) continue;
+
+    if (
+      /\bcuando\s+(?:[^,]{0,30}\s+)?(?:sale|salga)\s+del\s+juego\b|\bcuando\s+entre\s+o\s+salga\b|\bal\s+salir\s+del\s+juego\b/.test(
+        clause,
+      )
+    ) {
+      events.add("leave_any");
+      continue;
+    }
+
+    const condMatch =
+      /\b(?:cuando|si)\s+(?:[^,]{0,35}\s+)?(?:es|sea|fuera)\s+([^,]{0,45})|\bal\s+ser\s+([^,]{0,35})/.exec(
+        clause,
+      );
+    if (!condMatch) continue;
+    const condBody = (condMatch[1] ?? condMatch[2] ?? "").trim();
+
+    if (/\bdestruid/.test(condBody)) events.add("destroy");
+    if (/\bbarajad/.test(condBody)) events.add("shuffle");
+    if (/\bdesterrad/.test(condBody)) events.add("exile");
+    if (/\bdevuelt|subid/.test(condBody)) events.add("bounce");
+  }
+
+  return [...events];
+}
+
 function extractScopeFromText(text: string): TargetScope {
   const cardTypes = new Set<CardTypeScope>();
   if (/\baliados?\b/.test(text)) cardTypes.add("aliado");
@@ -284,6 +398,7 @@ function extractScopeFromText(text: string): TargetScope {
 
   const races = extractRacesFromText(text);
   const subtypes = extractSubtypesFromText(text);
+  const requiredNameToken = extractRequiredNameToken(text);
 
   let minCost: number | null = null;
   let maxCost: number | null = null;
@@ -304,7 +419,99 @@ function extractScopeFromText(text: string): TargetScope {
     subtypes,
     minCost,
     maxCost,
+    requiredNameToken,
   };
+}
+
+export function extractRecursionSpecs(
+  clauses: string[],
+  card: SemanticCardInput,
+  normAbility: string,
+): RecursionOrTutorSpec[] {
+  const specs: RecursionOrTutorSpec[] = [];
+  const isSelfExhume =
+    /\b(?:si\s+este\s+\w+\s+esta\s+en\s+tu\s+cementerio|puedes\s+jugar(?:lo|la|\s+[^,.]{1,35})?\s+desde\s+tu\s+cementerio)\b/.test(
+      normAbility,
+    );
+
+  for (const clause of clauses) {
+    if (OPPONENT_OPTIONAL_CLAUSE_REGEX.test(clause)) continue;
+
+    const putsIntoPlay =
+      /\b(?:juegal[oa]|jugar(?:lo|la)?(?:\s+sin\s+pagar)?|sin\s+pagar\s+su\s+coste|pon(?:er)?(?:lo|la)?\s+en\s+(?:juego|tu\s+linea))\b/.test(
+        clause,
+      );
+    const putsIntoHand = /\b(?:pon(?:er)?(?:lo|la)?|devolv(?:er|el[oa]))\s+[^.]*?(?:en|a)\s+tu\s+mano\b/.test(
+      clause,
+    );
+
+    // 1. Reanimar o recuperar OTRA carta de TU Cementerio (a juego o a mano)
+    // Excluye auto-exhumación (Lady Calvaur, Levitar Ciudad), cementerio oponente (Siroco) y destierro de cementerio (Martillo de Galehaut)
+    const isGyToPlayOrHand =
+      !isSelfExhume &&
+      /\btu\s+(?:mazo\s+castillo\s+o\s+)?cementerio\b/.test(clause) &&
+      !/\bcementerio\s+oponente\b/.test(clause) &&
+      !/\bbaraja(?:r)?\b[^.]*?\ben\s+tu\s+mazo\b/.test(clause) &&
+      (putsIntoPlay || putsIntoHand);
+
+    if (isGyToPlayOrHand) {
+      const scope = extractScopeFromText(clause);
+      specs.push({
+        kind: putsIntoPlay ? "reanimate" : "tutor_to_hand",
+        fromZone: "cementerio",
+        scope,
+      });
+    }
+
+    // 2. Buscar en tu Mazo Castillo (a mano o al juego)
+    if (
+      /\bbusca(?:r)?\b/.test(clause) &&
+      /\btu\s+mazo\s+castillo\b/.test(clause) &&
+      !/\bmazo\s+castillo\s+oponente\b/.test(clause) &&
+      !/\bbusca(?:r)?\s+(?:\d+|un|una)\s+oro\b/.test(clause) &&
+      (putsIntoPlay || putsIntoHand)
+    ) {
+      const scope = extractScopeFromText(clause);
+      const alreadyAddedSame =
+        isGyToPlayOrHand &&
+        specs.some(
+          (s) =>
+            s.fromZone === "cementerio" &&
+            s.scope.minCost === scope.minCost &&
+            s.scope.maxCost === scope.maxCost,
+        );
+      if (!alreadyAddedSame) {
+        specs.push({
+          kind: putsIntoPlay ? "play_from_deck" : "tutor_to_hand",
+          fromZone: "mazo_castillo",
+          scope,
+        });
+      }
+    }
+
+    // 3. Subir un Aliado propio a la mano (rebote reutilizable)
+    if (
+      OWN_BOUNCE_ALLY_REGEX.test(clause) &&
+      /\b(?:subir|sube|devolver|devuelve)\b/.test(clause) &&
+      card.typeSlug !== "talisman"
+    ) {
+      const prePara = clause.split(" para ")[0] ?? clause;
+      specs.push({
+        kind: "bounce_own",
+        fromZone: "juego",
+        scope: {
+          cardTypes: ["aliado"],
+          races: extractRacesFromText(prePara),
+          subtypes: extractSubtypesFromText(prePara),
+          minCost: null,
+          maxCost: null,
+          requiredNameToken: null,
+        },
+      });
+    }
+  }
+
+  return specs;
 }
 
 function extractRampSpecs(clauses: string[]): RampEffectSpec[] {
@@ -500,10 +707,14 @@ function extractDeckRestrictions(
     for (const st of extractSubtypesFromText(subtypeCond[1] ?? "")) requiredSubtypes.add(st);
   }
 
+  // 7. Requerimiento de familia por nombre (ej. "carta Fiesta" en Fiesta de Mayo)
+  const requiredNameToken = extractRequiredNameToken(norm);
+
   return {
     requiredRaces: [...requiredRaces],
     requiredSubtypes: [...requiredSubtypes],
     requiresCardTypes: [...requiresCardTypes],
+    requiredNameToken,
   };
 }
 
@@ -570,6 +781,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     requiredRaces: [],
     requiredSubtypes: [],
     requiresCardTypes: [],
+    requiredNameToken: null,
   };
 
   if (card.isBasicGold || norm.length === 0) {
@@ -588,6 +800,8 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       restrictions: emptyRestrictions,
       rampSpecs: [],
       sacrificeOutlets: [],
+      leaveTriggerEvents: [],
+      recursionSpecs: [],
       grantsUnblockable: false,
       selfExileCost: false,
       summary: buildCompactSummary([], [...keywords], card.typeSlug, Boolean(card.isBasicGold)),
@@ -929,8 +1143,17 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   }
 
   // =========================================================================
-  // 4. EXTRACCIÓN DE ESPECIFICACIONES CON SCOPE (RAMP, SACRIFICIO, RESTRICCIONES)
+  // 4. EXTRACCIÓN DE ESPECIFICACIONES CON SCOPE (RAMP, SACRIFICIO, SALIDA, RECURSIÓN, RESTRICCIONES)
   // =========================================================================
+  const leaveTriggerEvents = extractLeaveTriggerEvents(clauses, normName);
+  if (leaveTriggerEvents.length > 0) {
+    triggers.add("on_leave_or_destroy");
+    roles.add("leave_trigger");
+  } else {
+    triggers.delete("on_leave_or_destroy");
+    roles.delete("leave_trigger");
+  }
+
   const rampSpecs = extractRampSpecs(clauses);
   if (rampSpecs.length > 0) {
     roles.add("gold_ramp");
@@ -941,9 +1164,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     roles.add("sacrifice_outlet");
   }
 
-  if (triggers.has("on_leave_or_destroy")) {
-    roles.add("leave_trigger");
-  }
+  const recursionSpecs = extractRecursionSpecs(clauses, card, norm);
 
   const restrictions = extractDeckRestrictions(card, norm, rampSpecs, sacrificeOutlets);
 
@@ -953,7 +1174,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   const isAlly = card.typeSlug === "aliado";
   const cost = card.cost ?? 0;
 
-  if (triggers.has("on_leave_or_destroy")) {
+  if (leaveTriggerEvents.length > 0) {
     produces.add("leave_or_death_value");
   }
   if (sacrificeOutlets.length > 0) {
@@ -961,20 +1182,21 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     consumes.add("leave_or_death_value");
   }
 
+  // graveyard_fuel: SOLO alimentadores reales de cementerio (self-mill o descarte de mano), NO sacrificio ocasional
   if (
     roles.has("self_mill_discard") ||
-    activationCosts.has("sac_ally_own") ||
     activationCosts.has("discard_hand") ||
     activationCosts.has("self_mill")
   ) {
     produces.add("graveyard_fuel");
   }
-  if (
-    roles.has("graveyard_recursion") ||
-    roles.has("recycle_deck") ||
+  // graveyard_payoff: SOLO cartas con valor real desde cementerio (auto-exhumar, reanimación dirigida o desterrar del cementerio)
+  // Excluye recicladores genéricos al mazo como Kilgharrah
+  const hasRealGyPayoff =
     keywords.has("exhumar_cementerio") ||
-    activationCosts.has("exile_graveyard")
-  ) {
+    recursionSpecs.some((r) => r.fromZone === "cementerio") ||
+    activationCosts.has("exile_graveyard");
+  if (hasRealGyPayoff) {
     produces.add("graveyard_payoff");
     consumes.add("graveyard_fuel");
   }
@@ -1001,11 +1223,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     produces.add("etb_value");
   }
 
-  const reanimatesOtherAlly =
-    roles.has("graveyard_recursion") &&
-    !keywords.has("exhumar_cementerio") &&
-    /\b(?:un|otro|una|hasta\s+\w+)\s+aliado(?:s)?\b/.test(norm);
-  if (activationCosts.has("bounce_ally_own") || reanimatesOtherAlly) {
+  if (recursionSpecs.length > 0) {
     produces.add("bounce_or_reanimate_ally");
     consumes.add("etb_value");
   }
@@ -1078,6 +1296,8 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     restrictions,
     rampSpecs,
     sacrificeOutlets,
+    leaveTriggerEvents,
+    recursionSpecs,
     grantsUnblockable,
     selfExileCost,
     summary: buildCompactSummary(rolesList, keywordsList, card.typeSlug, Boolean(card.isBasicGold)),

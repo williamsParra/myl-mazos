@@ -49,18 +49,22 @@ export type FunctionalRole =
 
 export type CardTypeScope = "aliado" | "talisman" | "arma" | "totem" | "oro" | "any";
 
+export type LeaveEventType = "destroy" | "shuffle" | "exile" | "bounce" | "leave_any";
+
 export interface TargetScope {
   cardTypes: CardTypeScope[];
   races: string[];
   subtypes: string[];
   minCost: number | null;
   maxCost: number | null;
+  requiredNameToken?: string | null;
 }
 
 export interface DeckRestrictions {
   requiredRaces: string[];
   requiredSubtypes: string[];
   requiresCardTypes: CardTypeScope[];
+  requiredNameToken?: string | null;
 }
 
 export interface RampEffectSpec {
@@ -74,6 +78,12 @@ export interface SacrificeOutletSpec {
   targetType: CardTypeScope;
   targetRaces: string[];
   fromGraveyard: boolean;
+}
+
+export interface RecursionOrTutorSpec {
+  kind: "reanimate" | "tutor_to_hand" | "play_from_deck" | "bounce_own";
+  fromZone: "cementerio" | "mazo_castillo" | "juego";
+  scope: TargetScope;
 }
 
 export type TriggerType =
@@ -151,6 +161,8 @@ export interface CardSemantics {
   restrictions?: DeckRestrictions;
   rampSpecs?: RampEffectSpec[];
   sacrificeOutlets?: SacrificeOutletSpec[];
+  leaveTriggerEvents?: LeaveEventType[];
+  recursionSpecs?: RecursionOrTutorSpec[];
   grantsUnblockable?: boolean;
   selfExileCost?: boolean;
   summary: string;

@@ -48,6 +48,7 @@ const targetScopeSchema = z.object({
   subtypes: z.array(z.string()).default([]),
   minCost: z.number().int().nullable().default(null),
   maxCost: z.number().int().nullable().default(null),
+  requiredNameToken: z.string().nullable().optional().default(null),
 });
 
 export const llmCardPatchSchema = z.object({
@@ -189,12 +190,22 @@ function mergeLlmPatchIntoSemantics(
   patch: LlmCardPatch,
 ): CardSemantics {
   const normAbility = normalizeCardName(card.ability ?? "");
+  const normName = normalizeCardName(card.name);
   const mentionsControlledAlly = /\b(?:aliado(?:s)?[^.]{0,35}que\s+control(?:es|as)|uno\s+de\s+tus\s+aliados)\b/.test(
     normAbility,
   );
+  const nameTokens = normName
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !/^(para|como|este|esta|los|las|del|con)$/.test(w));
+  const selfDestroyOnly =
+    nameTokens.length > 0 &&
+    new RegExp(`\\bpuedes\\s+destruir\\s+(?:a\\s+)?${nameTokens[0]!.slice(0, 6)}`).test(
+      normAbility,
+    ) &&
+    !mentionsControlledAlly;
 
-  // Filtrar falsos sacrificeOutlets (ej. Oros que se auto-pagan/auto-destierran a sí mismos,
-  // o recicladores de cementerio como Diadema Feérica que no remueven Aliados del juego)
+  // Filtrar falsos sacrificeOutlets (Oros auto-activados, recicladores de cementerio como Diadema Feérica,
+  // o auto-sacrificios por nombre propio como Cultistas del Dragón que no sacrifican otros aliados)
   const sacrificeOutlets = patch.sacrificeOutlets
     .map((so) => ({
       ...so,
@@ -202,6 +213,7 @@ function mergeLlmPatchIntoSemantics(
     }))
     .filter((so) => {
       if (card.typeSlug === "oro" && so.targetType === "oro") return false;
+      if (selfDestroyOnly) return false;
       if (
         (so.targetType === "aliado" || so.targetType === "any") &&
         so.action === "shuffle" &&
@@ -212,15 +224,35 @@ function mergeLlmPatchIntoSemantics(
       return true;
     });
 
+  // Eventos exactos de salida (distingue destroy/shuffle en Draig Ifanc vs leave_any en Draco Pútrido,
+  // y descarta auto-sacrificios activados como Cultistas del Dragón)
+  const leaveTriggerEvents = base.leaveTriggerEvents ?? [];
+  const hasRealLeaveTrigger = leaveTriggerEvents.length > 0;
+
+  // Especificaciones de recursión/tutor con TargetScope literal (coste min/max, raza, requiredNameToken como "fiesta")
+  const recursionSpecs = base.recursionSpecs ?? [];
+
   const roles = new Set<FunctionalRole>(patch.roles);
   if (patch.rampSpecs.length > 0) roles.add("gold_ramp");
   if (sacrificeOutlets.length > 0) roles.add("sacrifice_outlet");
   else roles.delete("sacrifice_outlet");
-  if (patch.hasPositiveLeaveTrigger) roles.add("leave_trigger");
+  if (hasRealLeaveTrigger) roles.add("leave_trigger");
   else roles.delete("leave_trigger");
   if (patch.grantsUnblockable || base.keywords.includes("imbloqueable")) {
     roles.add("evasion_unblockable");
   }
+  // Si la carta solo baraja del cementerio al mazo (ej. Kilgharrah), clasificar como recycle_deck y no graveyard_recursion
+  if (
+    base.roles.includes("recycle_deck") &&
+    !base.keywords.includes("exhumar_cementerio") &&
+    !recursionSpecs.some((r) => r.fromZone === "cementerio")
+  ) {
+    roles.add("recycle_deck");
+    roles.delete("graveyard_recursion");
+  }
+
+  // Preservar requiredNameToken (ej. "fiesta" en Fiesta de Mayo) tanto en restrictions como en rampSpecs
+  const requiredNameToken = base.restrictions?.requiredNameToken ?? null;
 
   const rampSpecs = patch.rampSpecs.map((rs) => ({
     ...rs,
@@ -229,6 +261,7 @@ function mergeLlmPatchIntoSemantics(
       cardTypes:
         rs.scope.cardTypes.length > 0 ? rs.scope.cardTypes : (["any"] as CardTypeScope[]),
       races: normalizeRaceList(rs.scope.races),
+      requiredNameToken: requiredNameToken ?? rs.scope.requiredNameToken ?? null,
     },
   }));
 
@@ -236,13 +269,14 @@ function mergeLlmPatchIntoSemantics(
     requiredRaces: normalizeRaceList(patch.requiredRaces),
     requiredSubtypes: patch.requiredSubtypes,
     requiresCardTypes: patch.requiresCardTypes,
+    requiredNameToken,
   };
 
-  // Recalcular produces/consumes desde la verdad enriquecida por LLM (sin heredar falsos positivos)
+  // Recalcular produces/consumes con contratos estrictos (cero señales genéricas sueltas)
   const produces = new Set(base.produces);
   const consumes = new Set(base.consumes);
 
-  if (patch.hasPositiveLeaveTrigger) {
+  if (hasRealLeaveTrigger) {
     produces.add("leave_or_death_value");
   } else {
     produces.delete("leave_or_death_value");
@@ -262,12 +296,32 @@ function mergeLlmPatchIntoSemantics(
     produces.delete("gold_ramp");
   }
 
-  if (patch.reanimatesOtherAlly || sacrificeOutlets.some((s) => s.action === "bounce")) {
+  if (recursionSpecs.length > 0) {
     produces.add("bounce_or_reanimate_ally");
     consumes.add("etb_value");
   } else {
     produces.delete("bounce_or_reanimate_ally");
     consumes.delete("etb_value");
+  }
+
+  // Motor de cementerio estricto: fuel = self_mill_discard/descarte; payoff = exhumar o reanimación dirigida
+  const isRealGyFuel =
+    roles.has("self_mill_discard") ||
+    base.activationCosts.includes("discard_hand") ||
+    base.activationCosts.includes("self_mill");
+  if (isRealGyFuel) produces.add("graveyard_fuel");
+  else produces.delete("graveyard_fuel");
+
+  const isRealGyPayoff =
+    base.keywords.includes("exhumar_cementerio") ||
+    recursionSpecs.some((r) => r.fromZone === "cementerio") ||
+    base.activationCosts.includes("exile_graveyard");
+  if (isRealGyPayoff) {
+    produces.add("graveyard_payoff");
+    consumes.add("graveyard_fuel");
+  } else {
+    produces.delete("graveyard_payoff");
+    consumes.delete("graveyard_fuel");
   }
 
   if (patch.grantsUnblockable || roles.has("buff")) {
@@ -295,6 +349,8 @@ function mergeLlmPatchIntoSemantics(
     restrictions,
     rampSpecs,
     sacrificeOutlets,
+    leaveTriggerEvents,
+    recursionSpecs,
     grantsUnblockable: patch.grantsUnblockable,
     selfExileCost: patch.selfExileCost,
     summary: card.isBasicGold ? "Oro básico sin habilidad" : summary,

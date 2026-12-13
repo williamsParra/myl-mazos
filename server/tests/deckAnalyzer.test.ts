@@ -292,3 +292,148 @@ test("synergyEngine v5 bloquea combos falsos: Herrero+Aliado, Dragones+Talismán
   assert.ok(!recNames.includes("Bendicion Siniestra"));
   assert.ok(recNames.includes("Cuna de Wurms"));
 });
+
+test("synergyEngine v6 aplica contratos estrictos: sin Kilgharrah+Lady, sin Fiesta de Mayo, sin Nathair->C7, sin Arco->C3, sin Tormenta->Draig Ifanc", () => {
+  const kilgharrah = makeCard({
+    id: 40,
+    name: "Kilgharrah",
+    cost: 6,
+    damage: 6,
+    ability:
+      "Sólo puedes tener un Kilgharra en juego. Imbloqueable, Kilgharra puede atacar el turno que entra en juego. En tu Fase de Vigilia, una vez por turno, puedes barajar 2 cartas de tu Cementerio en tu Mazo Castillo para robar 2 cartas.",
+  });
+  const ladyCalvaur = makeCard({
+    id: 41,
+    name: "Lady Calvaur",
+    cost: 7,
+    damage: 7,
+    ability:
+      "Imbloqueable. Cuando entra en juego, destierra hasta dos cartas oponentes en juego que no sean Oros. En tu Fase de Vigilia, si este Aliado está en tu Cementerio, puedes destruir un Aliado de raza Dragón que controles para ponerlo en tu Mano.",
+  });
+  const draigIfanc = makeCard({
+    id: 42,
+    name: "Draig Ifanc",
+    cost: 3,
+    damage: 2,
+    ability:
+      "Cuando Draig Ifanc entra en juego, puedes robar una carta. Si Draig Ifanc es destruido o barajado del juego y sólo controlabas Aliados Dragón, puedes buscar un oro en tu Mazo Castillo y ponerlo en juego.",
+  });
+  const dragonDemonio = makeCard({
+    id: 43,
+    name: "Dragon Demonio",
+    cost: 0,
+    damage: 5,
+    ability:
+      "Dragón Demonio debe atacar cuando entra en juego. No puede ser afectado por Talismanes. Al final de este turno, destiérralo. Carta Única.",
+  });
+
+  // Candidatos a evaluar
+  const fiestaDeMayo = makeCard({
+    id: 50,
+    name: "Fiesta de Mayo",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 4,
+    damage: null,
+    ability:
+      "Cuando juegues esta carta, destiérrala. Busca una carta Fiesta, que no sea Fiesta de Mayo, en tu Cementerio y juégala sin pagar su coste. Luego, puedes buscar una carta Fiesta en tu Mazo Castillo y ponerla en tu Mano.",
+  });
+  const nathairTeine = makeCard({
+    id: 51,
+    name: "Nathair-Teine",
+    cost: 2,
+    damage: 2,
+    subtypes: "Draco",
+    ability:
+      "Puede atacar cuando entra en juego. Cuando es declarado atacante, puedes elegir un Aliado de raza Dragón de coste 1 o menos en tu Cementerio y jugarlo sin pagar su coste en tu Línea de Ataque como un Aliado declarado atacante.",
+  });
+  const arcoMontadragon = makeCard({
+    id: 52,
+    name: "Arco Montadragon",
+    typeId: 3,
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "El portador de Arco Montadragón gana 2 a la fuerza. Cuando entra en juego, puedes buscar un Aliado de raza Dragón de coste 4 o más en tu Mazo Castillo o Cementerio y ponerlo en tu mano.",
+  });
+  const tormentaDeDragon = makeCard({
+    id: 53,
+    name: "Tormenta de Dragon",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "Cuando juegues este Talismán, destiérralo. Destierra un Aliado que controles para buscar en tu Mazo Castillo un Aliado de raza Dragón que cueste 1 Oro más que el Aliado desterrado y juegalo sin pagar su coste.",
+  });
+  const cultistas = makeCard({
+    id: 54,
+    name: "Cultistas del Dragon",
+    cost: 2,
+    damage: 2,
+    ability:
+      "Puedes destruir a Cultista del Dragón, para ver la mano de tu oponente y barajar en su mazo castillo una carta de Aliado de su mano.",
+  });
+
+  const analysis = analyzeDeckDeep(
+    [
+      { card: kilgharrah, quantity: 2 },
+      { card: ladyCalvaur, quantity: 3 },
+      { card: draigIfanc, quantity: 3 },
+      { card: dragonDemonio, quantity: 1 },
+    ],
+    "racial-edicion",
+    [fiestaDeMayo, nathairTeine, arcoMontadragon, tormentaDeDragon, cultistas],
+  );
+
+  const pairKeys = analysis.internalSynergies.map((p) =>
+    [p.cardA.name, p.cardB.name].sort().join(" <-> "),
+  );
+
+  // 1. Kilgharrah + Lady Calvaur NO tienen sinergia real
+  assert.ok(!pairKeys.includes("Kilgharrah <-> Lady Calvaur"));
+
+  const recsByName = new Map(analysis.recommendations.map((r) => [r.card.name, r]));
+
+  // 2. Fiesta de Mayo bloqueada en mazo sin cartas Fiesta
+  assert.ok(!recsByName.has("Fiesta de Mayo"));
+
+  // 3. Nathair-Teine (C<=1) SOLO puede emparejar con Dragon Demonio (C:0), JAMÁS con Lady Calvaur (C:7) ni Draig Ifanc (C:3)
+  const nathairRec = recsByName.get("Nathair-Teine");
+  if (nathairRec) {
+    assert.ok(!nathairRec.matchedDeckCards.includes("Lady Calvaur"));
+    assert.ok(!nathairRec.matchedDeckCards.includes("Draig Ifanc"));
+    assert.ok(nathairRec.matchedDeckCards.includes("Dragon Demonio"));
+  }
+
+  // 4. Arco Montadragón (C>=4) SÍ empareja con Lady Calvaur / Kilgharrah, JAMÁS con Draig Ifanc (C:3)
+  const arcoRec = recsByName.get("Arco Montadragon");
+  assert.ok(arcoRec !== undefined);
+  assert.ok(!arcoRec!.matchedDeckCards.includes("Draig Ifanc"));
+  assert.ok(
+    arcoRec!.matchedDeckCards.includes("Lady Calvaur") ||
+      arcoRec!.matchedDeckCards.includes("Kilgharrah"),
+  );
+
+  // 5. Tormenta de Dragón (destierra) NO dispara Draig Ifanc (destroy/shuffle)
+  const tormentaRec = recsByName.get("Tormenta de Dragon");
+  if (tormentaRec) {
+    assert.ok(!tormentaRec.reasons.some((r) => r.includes("Draig Ifanc") && r.includes("salir")));
+  }
+
+  // 6. Cultistas del Dragón (auto-sacrificio activado) NO es leave_trigger ni sinergiza con Lady Calvaur
+  assert.ok(!recsByName.has("Cultistas del Dragon"));
+});
