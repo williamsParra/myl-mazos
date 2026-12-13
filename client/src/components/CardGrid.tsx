@@ -1,11 +1,18 @@
-import { Ban, Flame, Info, Minus, Plus, Shield, Sparkles } from "lucide-react";
-import { getEffectiveMaxCopies, isTarFormat, type CardDTO, type DeckFormatMode } from "../types/myl";
+import { Ban, Flame, Info, MessageSquare, Minus, Plus, Shield, Sparkles } from "lucide-react";
+import {
+  getEffectiveMaxCopies,
+  isTarFormat,
+  type CardDTO,
+  type ComboFeedbackItem,
+  type DeckFormatMode,
+} from "../types/myl";
 
 interface CardGridProps {
   cards: CardDTO[];
   loading: boolean;
   format: DeckFormatMode;
   deckQuantities: Map<number, number>;
+  cardFeedbackMap?: Map<number, ComboFeedbackItem>;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
   onInspect: (card: CardDTO) => void;
@@ -16,6 +23,7 @@ export function CardGrid({
   loading,
   format,
   deckQuantities,
+  cardFeedbackMap,
   onAdd,
   onRemove,
   onInspect,
@@ -171,14 +179,41 @@ export function CardGrid({
               </div>
 
               <div className="flex items-center justify-between gap-1 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onInspect(card)}
-                  className="rounded-md border border-slate-800 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
-                  title="Ver detalle y habilidad actualizada"
-                >
-                  <Info className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onInspect(card)}
+                    className="rounded-md border border-slate-800 p-1.5 text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+                    title="Ver detalle y habilidad actualizada"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                  {(() => {
+                    const fb = cardFeedbackMap?.get(card.id);
+                    const fbStyle =
+                      fb?.verdict === "bad"
+                        ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
+                        : fb?.verdict === "good"
+                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                          : fb
+                            ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                            : "border-slate-800 text-slate-500 hover:border-amber-500/40 hover:text-amber-300";
+                    const fbTitle = fb
+                      ? `${fb.verdict === "bad" ? "Error reportado" : fb.verdict === "good" ? "Marcada correcta" : "Nota guardada"}${fb.note ? `: ${fb.note}` : ""}`
+                      : "Dejar nota o reportar error en esta carta";
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onInspect(card)}
+                        className={`rounded-md border p-1.5 transition ${fbStyle}`}
+                        title={fbTitle}
+                        aria-label={`Nota o feedback de ${card.name}`}
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </button>
+                    );
+                  })()}
+                </div>
 
                 <div className="flex items-center gap-1">
                   <button

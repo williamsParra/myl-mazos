@@ -164,6 +164,7 @@ export function DeckAnalyzerModal({
   const feedbackItems = Object.values(feedbackMap);
   const goodFeedbackCount = feedbackItems.filter((i) => i.verdict === "good").length;
   const badFeedbackCount = feedbackItems.filter((i) => i.verdict === "bad").length;
+  const noteFeedbackCount = feedbackItems.filter((i) => i.verdict === "note").length;
 
   useEffect(() => {
     if (!open || suppressEscape) return;
@@ -856,11 +857,17 @@ export function DeckAnalyzerModal({
                         Combinaciones y Sinergias Detectadas en tu Mazo ({analysis.internalSynergies.length})
                       </h3>
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                        {(goodFeedbackCount > 0 || badFeedbackCount > 0) && (
+                        {(goodFeedbackCount > 0 || badFeedbackCount > 0 || noteFeedbackCount > 0) && (
                           <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 tabular-nums text-slate-300">
                             Guardados en BD:{" "}
                             <strong className="text-emerald-300">{goodFeedbackCount} buenos</strong> ·{" "}
                             <strong className="text-rose-300">{badFeedbackCount} malos</strong>
+                            {noteFeedbackCount > 0 && (
+                              <>
+                                {" · "}
+                                <strong className="text-amber-300">{noteFeedbackCount} notas</strong>
+                              </>
+                            )}
                           </span>
                         )}
                         <span>Ordenadas por impacto y consistencia</span>

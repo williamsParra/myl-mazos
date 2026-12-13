@@ -24,6 +24,8 @@ import {
   getFormatLabel,
   type CardDTO,
   type CatalogMetaResponse,
+  type ComboFeedbackItem,
+  type ComboFeedbackVerdict,
   type DeckCardEntry,
   type DeckFormatMode,
   type DeckStatsResult,
@@ -76,6 +78,10 @@ export function App() {
   const [savingDeck, setSavingDeck] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [cardFeedbackMap, setCardFeedbackMap] = useState<Map<number, ComboFeedbackItem>>(
+    () => new Map(),
+  );
+  const [savingCardFeedbackId, setSavingCardFeedbackId] = useState<number | null>(null);
 
   const showToast = useCallback((kind: "ok" | "error", text: string) => {
     setToast({ kind, text });
@@ -94,12 +100,22 @@ export function App() {
 
   const loadMetaAndDecks = useCallback(async () => {
     try {
-      const [metaData, decksData] = await Promise.all([
+      const [metaData, decksData, feedbackData] = await Promise.all([
         mylApi.getCatalogMeta(),
         mylApi.listDecks(),
+        mylApi.listComboFeedback().catch(() => null),
       ]);
       setMeta(metaData);
       setSavedDecks(decksData);
+      if (feedbackData) {
+        const nextMap = new Map<number, ComboFeedbackItem>();
+        for (const item of feedbackData.items) {
+          if (item.kind === "card_note" && item.cardAId !== null) {
+            nextMap.set(item.cardAId, item);
+          }
+        }
+        setCardFeedbackMap(nextMap);
+      }
     } catch (err) {
       showToast(
         "error",
@@ -107,6 +123,63 @@ export function App() {
       );
     }
   }, [showToast]);
+
+  const handleSaveCardFeedback = useCallback(
+    async (card: CardDTO, verdict: ComboFeedbackVerdict, note?: string) => {
+      setSavingCardFeedbackId(card.id);
+      try {
+        const saved = await mylApi.saveComboFeedback({
+          feedbackKey: `card:${card.id}`,
+          kind: "card_note",
+          cardAId: card.id,
+          cardBId: null,
+          cardAName: card.name,
+          cardBName: "",
+          category: card.editionTitle,
+          explanation: card.ability.slice(0, 500),
+          verdict,
+          note: note ?? "",
+          format,
+          deckName,
+        });
+        setCardFeedbackMap((prev) => {
+          const next = new Map(prev);
+          next.set(card.id, saved);
+          return next;
+        });
+      } catch (err) {
+        showToast(
+          "error",
+          err instanceof Error ? err.message : "No se pudo guardar el feedback de la carta",
+        );
+      } finally {
+        setSavingCardFeedbackId((prev) => (prev === card.id ? null : prev));
+      }
+    },
+    [format, deckName, showToast],
+  );
+
+  const handleClearCardFeedback = useCallback(
+    async (card: CardDTO) => {
+      setSavingCardFeedbackId(card.id);
+      try {
+        await mylApi.deleteComboFeedback(`card:${card.id}`);
+        setCardFeedbackMap((prev) => {
+          const next = new Map(prev);
+          next.delete(card.id);
+          return next;
+        });
+      } catch (err) {
+        showToast(
+          "error",
+          err instanceof Error ? err.message : "No se pudo borrar el feedback de la carta",
+        );
+      } finally {
+        setSavingCardFeedbackId((prev) => (prev === card.id ? null : prev));
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     void loadMetaAndDecks();
@@ -671,6 +744,7 @@ export function App() {
             loading={loadingCards}
             format={format}
             deckQuantities={deckQuantities}
+            cardFeedbackMap={cardFeedbackMap}
             onAdd={handleAddCard}
             onRemove={handleRemoveCard}
             onInspect={setInspectedCard}
@@ -750,9 +824,13 @@ export function App() {
         card={inspectedCard}
         format={format}
         quantityInDeck={inspectedCard ? (deckQuantities.get(inspectedCard.id) ?? 0) : 0}
+        feedback={inspectedCard ? cardFeedbackMap.get(inspectedCard.id) : undefined}
+        feedbackBusy={inspectedCard !== null && savingCardFeedbackId === inspectedCard.id}
         onClose={() => setInspectedCard(null)}
         onAdd={handleAddCard}
         onRemove={handleRemoveCard}
+        onSaveFeedback={(c, verdict, note) => void handleSaveCardFeedback(c, verdict, note)}
+        onClearFeedback={(c) => void handleClearCardFeedback(c)}
         onExploreCombos={(c) => {
           setInspectedCard(null);
           setComboExplorerCard(c);

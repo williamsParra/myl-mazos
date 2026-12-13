@@ -1,7 +1,11 @@
 import { pool } from "../db/pool.js";
 
-export type ComboFeedbackKind = "internal_combo" | "recommendation" | "explorer_combo";
-export type ComboFeedbackVerdict = "good" | "bad";
+export type ComboFeedbackKind =
+  | "internal_combo"
+  | "recommendation"
+  | "explorer_combo"
+  | "card_note";
+export type ComboFeedbackVerdict = "good" | "bad" | "note";
 
 export interface ComboFeedbackRecord {
   feedbackKey: string;

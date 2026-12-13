@@ -560,8 +560,12 @@ export interface CardComboExplorerResponse {
   combos: CardComboMatch[];
 }
 
-export type ComboFeedbackKind = "internal_combo" | "recommendation" | "explorer_combo";
-export type ComboFeedbackVerdict = "good" | "bad";
+export type ComboFeedbackKind =
+  | "internal_combo"
+  | "recommendation"
+  | "explorer_combo"
+  | "card_note";
+export type ComboFeedbackVerdict = "good" | "bad" | "note";
 
 export interface ComboFeedbackItem {
   feedbackKey: string;
@@ -584,6 +588,7 @@ export interface ComboFeedbackListResponse {
   total: number;
   goodCount: number;
   badCount: number;
+  noteCount: number;
   items: ComboFeedbackItem[];
 }
 

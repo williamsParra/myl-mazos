@@ -1,31 +1,42 @@
 import { useEffect } from "react";
-import { Ban, Flame, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
+import { Ban, Flame, MessageSquare, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
   isTarFormat,
   type CardDTO,
+  type ComboFeedbackItem,
+  type ComboFeedbackVerdict,
   type DeckFormatMode,
 } from "../types/myl";
+import { ComboFeedbackControls } from "./ComboFeedbackControls";
 
 interface CardModalProps {
   card: CardDTO | null;
   format: DeckFormatMode;
   quantityInDeck: number;
+  feedback?: ComboFeedbackItem;
+  feedbackBusy?: boolean;
   onClose: () => void;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
   onExploreCombos?: (card: CardDTO) => void;
+  onSaveFeedback?: (card: CardDTO, verdict: ComboFeedbackVerdict, note?: string) => void;
+  onClearFeedback?: (card: CardDTO) => void;
 }
 
 export function CardModal({
   card,
   format,
   quantityInDeck,
+  feedback,
+  feedbackBusy = false,
   onClose,
   onAdd,
   onRemove,
   onExploreCombos,
+  onSaveFeedback,
+  onClearFeedback,
 }: CardModalProps) {
   useEffect(() => {
     if (!card) return;
@@ -54,7 +65,7 @@ export function CardModal({
       aria-label={`Detalle de ${card.name}`}
     >
       <div
-        className="relative grid w-full max-w-3xl grid-cols-1 gap-6 overflow-hidden rounded-2xl border border-amber-500/25 bg-slate-900 p-6 shadow-2xl md:grid-cols-[260px_1fr]"
+        className="relative grid max-h-[90vh] w-full max-w-3xl grid-cols-1 gap-6 overflow-y-auto rounded-2xl border border-amber-500/25 bg-slate-900 p-6 shadow-2xl md:grid-cols-[260px_1fr]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -231,6 +242,30 @@ export function CardModal({
               <div className="text-xs text-slate-400">
                 <span className="font-semibold text-slate-300">Apariciones: </span>
                 {card.printings.join(" · ")}
+              </div>
+            )}
+
+            {onSaveFeedback && onClearFeedback && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Feedback y Notas de esta Carta
+                  </h3>
+                  <span className="text-[10px] text-slate-500">Se guarda en BD</span>
+                </div>
+                <ComboFeedbackControls
+                  key={card.id}
+                  existing={feedback}
+                  busy={feedbackBusy}
+                  goodLabel="Correcta"
+                  badLabel="Reportar error"
+                  defaultNoteOpen={true}
+                  notePlaceholder="Deja una nota (ej. errata, rework, idea de combo, etiqueta...)"
+                  badPlaceholder="¿Qué error tiene? (ej. habilidad antigua, mal coste, banlist...)"
+                  onVote={(verdict, note) => onSaveFeedback(card, verdict, note)}
+                  onClear={() => onClearFeedback(card)}
+                />
               </div>
             )}
           </div>
