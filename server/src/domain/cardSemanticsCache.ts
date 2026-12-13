@@ -351,6 +351,7 @@ function mergeLlmPatchIntoSemantics(
     sacrificeOutlets,
     leaveTriggerEvents,
     recursionSpecs,
+    abilities: base.abilities ?? [],
     grantsUnblockable: patch.grantsUnblockable,
     selfExileCost: patch.selfExileCost,
     summary: card.isBasicGold ? "Oro básico sin habilidad" : summary,

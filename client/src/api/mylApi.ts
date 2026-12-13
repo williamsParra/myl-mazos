@@ -1,5 +1,6 @@
 import type {
   BanStatus,
+  CardComboExplorerResponse,
   CardsPageResponse,
   CatalogMetaResponse,
   DeckDeepAnalyzeResponse,
@@ -82,6 +83,17 @@ export const mylApi = {
     if (params.pageSize) search.set("pageSize", String(params.pageSize));
     const qs = search.toString();
     return apiFetch<CardsPageResponse>(`/api/cards${qs ? `?${qs}` : ""}`, { signal });
+  },
+
+  getCardCombos(
+    cardId: number,
+    format: DeckFormatMode,
+    signal?: AbortSignal,
+  ): Promise<CardComboExplorerResponse> {
+    return apiFetch<CardComboExplorerResponse>(
+      `/api/cards/${encodeURIComponent(String(cardId))}/combos?format=${encodeURIComponent(format)}`,
+      { signal },
+    );
   },
 
   syncCatalog(offline = false): Promise<SyncReport> {

@@ -1,7 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
-import { getCatalogMeta, queryCards } from "../repositories/cardRepository.js";
+import { ensureCardSemantics, exploreCombosForCard } from "../domain/synergyEngine.js";
+import {
+  getCandidateCardsForRecommendations,
+  getCardsByIds,
+  getCatalogMeta,
+  queryCards,
+} from "../repositories/cardRepository.js";
 import { syncPrimerBloqueCatalog } from "../services/syncService.js";
+import type { DeckFormatMode } from "../types/domain.js";
 
 export const catalogRouter = Router();
 
@@ -47,6 +54,51 @@ catalogRouter.get("/cards", async (req, res, next) => {
     }
     const page = await queryCards(parsed.data);
     res.json(page);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const combosQuerySchema = z.object({
+  format: z.enum(["racial-edicion", "racial-libre", "libre"]).default("racial-edicion"),
+});
+
+catalogRouter.get("/cards/:id/combos", async (req, res, next) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "ID de carta inválido" });
+      return;
+    }
+    const qParsed = combosQuerySchema.safeParse(req.query);
+    const format: DeckFormatMode = qParsed.success ? qParsed.data.format : "racial-edicion";
+
+    const foundMap = await getCardsByIds([id]);
+    const card = foundMap.get(id);
+    if (!card) {
+      res.status(404).json({ error: "Carta no encontrada en el catálogo" });
+      return;
+    }
+
+    const sem = ensureCardSemantics(card);
+    const raceSlug =
+      card.typeSlug === "aliado" && card.raceSlug !== "noraza"
+        ? card.raceSlug
+        : (sem.restrictions?.requiredRaces?.[0] ?? null);
+
+    const candidates = await getCandidateCardsForRecommendations({
+      format,
+      raceSlug,
+      editionSlug: card.editionSlug,
+    });
+
+    const combos = exploreCombosForCard(card, candidates, format, 24);
+    res.json({
+      card,
+      format,
+      totalFound: combos.length,
+      combos,
+    });
   } catch (err) {
     next(err);
   }

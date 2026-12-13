@@ -1,3 +1,4 @@
+import { parseAtomicAbilities } from "./atomicAbilityParser.js";
 import { normalizeCardName } from "./cardClassifier.js";
 import type {
   ActivationCostType,
@@ -16,7 +17,7 @@ import type {
   ZoneTag,
 } from "../types/domain.js";
 
-export const SEMANTICS_SCHEMA_VERSION = 6;
+export const SEMANTICS_SCHEMA_VERSION = 7;
 
 export interface SemanticCardInput {
   name: string;
@@ -802,6 +803,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       sacrificeOutlets: [],
       leaveTriggerEvents: [],
       recursionSpecs: [],
+      abilities: [],
       grantsUnblockable: false,
       selfExileCost: false,
       summary: buildCompactSummary([], [...keywords], card.typeSlug, Boolean(card.isBasicGold)),
@@ -1281,6 +1283,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
 
   const rolesList = [...roles];
   const keywordsList = [...keywords];
+  const abilities = parseAtomicAbilities(card);
 
   return {
     schemaVersion: SEMANTICS_SCHEMA_VERSION,
@@ -1298,6 +1301,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     sacrificeOutlets,
     leaveTriggerEvents,
     recursionSpecs,
+    abilities,
     grantsUnblockable,
     selfExileCost,
     summary: buildCompactSummary(rolesList, keywordsList, card.typeSlug, Boolean(card.isBasicGold)),

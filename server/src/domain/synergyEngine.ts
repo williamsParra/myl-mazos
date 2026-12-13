@@ -7,6 +7,10 @@ import {
 import { resolveCardSemanticsWithCache } from "./cardSemanticsCache.js";
 import { FUNCTIONAL_ROLE_META, SEMANTICS_SCHEMA_VERSION } from "./cardSemanticsParser.js";
 import type {
+  AtomicAbility,
+  AtomicAbilityEffect,
+  AtomicSideEffect,
+  CardComboMatch,
   CardDTO,
   CardSemantics,
   CardTypeScope,
@@ -30,8 +34,7 @@ export function ensureCardSemantics(card: CardDTO): CardSemantics {
     card.semantics &&
     card.semantics.schemaVersion === SEMANTICS_SCHEMA_VERSION &&
     Array.isArray(card.semantics.roles) &&
-    Array.isArray(card.semantics.produces) &&
-    Array.isArray(card.semantics.consumes)
+    Array.isArray(card.semantics.abilities)
   ) {
     return card.semantics;
   }
@@ -83,10 +86,6 @@ function getSharedSubtypes(semA: CardSemantics, semB: CardSemantics): string[] {
   return semA.referencedSubtypes.filter((st) => setB.has(st));
 }
 
-/**
- * Comprueba matemáticamente si `target` cumple el alcance (`TargetScope`) de un efecto:
- * tipo de carta, raza, subtipo, familia por nombre (ej. "fiesta"), coste mínimo y coste máximo.
- */
 export function scopeMatchesCard(scope: TargetScope, target: CardDTO): boolean {
   if (
     scope.cardTypes.length > 0 &&
@@ -157,7 +156,6 @@ function isCandidateCompatibleWithDeck(
     if (!hasSome) return false;
   }
 
-  // Filtro duro de familia por nombre (ej. "carta Fiesta" en Fiesta de Mayo requiere cartas Fiesta en el mazo)
   if (res.requiredNameToken) {
     const matchingCopies = ctx.deckCards.reduce(
       (sum, e) =>
@@ -170,6 +168,32 @@ function isCandidateCompatibleWithDeck(
   return true;
 }
 
+function hasSelfDestructSideEffect(sem: CardSemantics): AtomicSideEffect | null {
+  for (const ab of sem.abilities ?? []) {
+    for (const se of ab.sideEffects) {
+      if (se.appliesTo === "self" && se.kind === "forced_destroy_end_turn") {
+        return se;
+      }
+    }
+  }
+  return null;
+}
+
+function findPlayEffectWithTarget(
+  sem: CardSemantics,
+  actions: Array<AtomicAbilityEffect["action"]>,
+  target: CardDTO,
+): { ability: AtomicAbility; effect: AtomicAbilityEffect } | null {
+  for (const ab of sem.abilities ?? []) {
+    for (const eff of ab.effects) {
+      if (!actions.includes(eff.action)) continue;
+      if (!eff.target || !scopeMatchesCard(eff.target, target)) continue;
+      return { ability: ab, effect: eff };
+    }
+  }
+  return null;
+}
+
 function findMatchingRampSpec(rampSem: CardSemantics, target: CardDTO): RampEffectSpec | null {
   const specs = rampSem.rampSpecs ?? [];
   for (const spec of specs) {
@@ -180,11 +204,6 @@ function findMatchingRampSpec(rampSem: CardSemantics, target: CardDTO): RampEffe
   return null;
 }
 
-/**
- * Busca un outlet de sacrificio compatible en tipo, raza Y evento exacto de salida.
- * Ej.: Tormenta de Dragón (action: "exile") NO dispara Draig Ifanc (leaveTriggerEvents: ["destroy", "shuffle"]),
- * pero SÍ dispara Draco Pútrido (leaveTriggerEvents: ["leave_any"]).
- */
 function findMatchingSacrificeOutlet(
   sacSem: CardSemantics,
   target: CardDTO,
@@ -259,7 +278,18 @@ function describeLeavePayoff(sem: CardSemantics): string {
   return effects.length > 0 ? effects.join(" y ") : "disparar su habilidad de salida";
 }
 
-function evaluateCardPair(
+/**
+ * Evaluador v7 basado en el Grafo de Habilidades Atómicas (`AtomicAbility[]`).
+ * Implementa los 7 patrones reales de negocio de Mitos y Leyendas Primer Bloque:
+ *   1. Desventaja → Ventaja (ej. Cruz Templaria + Draco Pútrido; penaliza Cruz Templaria + Lady Calvaur)
+ *   2. Ciclo Auto-Alimentado / Reanimación en Ataque (ej. Nathair-Teine + Orium / Draco Águila / Draco de Inverness)
+ *   3. Proteger Motor de Ataque (ej. Tesoro de Mowa + Nathair-Teine)
+ *   4. Sacrificio Activo + Disparo de Salida (ej. Lady Calvaur + Draig Ifanc)
+ *   5. Descarte / Valor por Coste → Cementerio (ej. Excalibur + Lady Calvaur)
+ *   6. Escalera de Curva cost+1 (ej. Tormenta de Dragón)
+ *   7. Ramp Exacto / Tutor Dirigido / Combate / Subtipo
+ */
+export function evaluateCardPair(
   cardA: CardDTO,
   semA: CardSemantics,
   cardB: CardDTO,
@@ -309,15 +339,196 @@ function evaluateCardPair(
     }
   };
 
-  // 1. SACRIFICIO PROPIO ↔ DISPARO POSITIVO AL SALIR (contrato estricto de acción + evento exacto + raza)
+  // =========================================================================
+  // PATRÓN 1: DESVENTAJA → VENTAJA (Downside-to-Upside)
+  // Ej.: Cruz Templaria (destierra aliado al final del turno) + Draco Pútrido (Furia + al salir destierra aliado rival)
+  // =========================================================================
+  registerBestDirection((enabler, enablerSem, target, targetSem) => {
+    const hit = findPlayEffectWithTarget(
+      enablerSem,
+      ["play_from_deck", "play_from_graveyard"],
+      target,
+    );
+    if (!hit) return null;
+
+    const forcedExit = hit.ability.sideEffects.find(
+      (se) =>
+        se.appliesTo === "affected_target" &&
+        (se.kind === "forced_exile_end_turn" || se.kind === "forced_destroy_end_turn"),
+    );
+    if (!forcedExit) return null;
+
+    const targetLeaveEvents = targetSem.leaveTriggerEvents ?? [];
+    const exitEvent: LeaveEventType =
+      forcedExit.kind === "forced_exile_end_turn" ? "exile" : "destroy";
+    const triggersLeave =
+      targetLeaveEvents.includes("leave_any") || targetLeaveEvents.includes(exitEvent);
+
+    if (!triggersLeave) return null;
+
+    const hasHaste = targetSem.keywords.includes("furia") || targetSem.roles.includes("haste_aggro");
+    const pts = 72 + (hasHaste ? 14 : 0) + (hit.effect.entersAttacking ? 8 : 0);
+    const exitLabel =
+      exitEvent === "exile"
+        ? "su destierro obligatorio al final del turno"
+        : "su destrucción obligatoria en Fase Final";
+    const hasteNote = hasHaste ? " ataca ese mismo turno (Furia) y" : "";
+    const leavePayoff = describeLeavePayoff(targetSem);
+
+    return {
+      points: pts,
+      category: "Desventaja → Ventaja",
+      signals: ["leave_or_death_value", "bounce_or_reanimate_ally"],
+      explanation: `${enabler.name} baja gratis a ${target.name} (Coste ${target.cost ?? 0}):${hasteNote} ${exitLabel} gatilla el efecto al salir de ${target.name} para ${leavePayoff}.`,
+    };
+  });
+
+  // =========================================================================
+  // PATRÓN 2: CICLO AUTO-ALIMENTADO / REANIMACIÓN OFENSIVA EN ATAQUE
+  // Ej.: Nathair-Teine + Orium (C:1 F:3 se auto-destruye y vuelve cada turno gratis)
+  // Ej.: Nathair-Teine + Draco Águila (C:1 Imbloqueable + mill ETB repetible)
+  // Ej.: Nathair-Teine + Draco de Inverness (C:1 entra atacando y gana +2 fuerza en mesa Dragón)
+  // =========================================================================
+  registerBestDirection((reanimator, reanSem, target, targetSem) => {
+    const hit = findPlayEffectWithTarget(reanSem, ["play_from_graveyard"], target);
+    if (!hit) return null;
+
+    const targetSelfDestructs = hasSelfDestructSideEffect(targetSem) !== null;
+    const reanDestroysAtEnd = hit.ability.sideEffects.some(
+      (se) => se.appliesTo === "affected_target" && se.kind === "forced_destroy_end_turn",
+    );
+    const hasOnAttack = (targetSem.abilities ?? []).some(
+      (a) => a.timing === "on_attack" && a.effects.length > 0,
+    );
+    const hasEtb = targetSem.produces.includes("etb_value");
+    const isUnblockable = targetSem.keywords.includes("imbloqueable");
+    const highStrengthRatio =
+      target.typeSlug === "aliado" &&
+      target.damage !== null &&
+      target.cost !== null &&
+      target.damage / Math.max(1, target.cost) >= 2;
+
+    if (!targetSelfDestructs && !hasOnAttack && !hasEtb && !isUnblockable && !highStrengthRatio) {
+      return null;
+    }
+
+    let pts = 44;
+    const highlights: string[] = [];
+
+    if (targetSelfDestructs) {
+      pts += 34;
+      highlights.push(
+        `${target.name} se destruye solo al atacar alimentando tu Cementerio, y ${reanimator.name} lo revive gratis cada turno sin que su destrucción final sea una pérdida`,
+      );
+    }
+    if (isUnblockable && hasEtb) {
+      pts += 28;
+      highlights.push(
+        `entra atacando como Imbloqueable y vuelve a disparar su efecto al entrar (${targetSem.summary})`,
+      );
+    } else if (isUnblockable) {
+      pts += 16;
+      highlights.push(`entra atacando como Imbloqueable para daño directo garantizado`);
+    } else if (hasEtb) {
+      pts += 16;
+      highlights.push(`vuelve a disparar su efecto al entrar (${targetSem.summary})`);
+    }
+    if (hasOnAttack && hit.effect.entersAttacking) {
+      pts += 24;
+      highlights.push(
+        `entra en Línea de Ataque aprovechando su habilidad de ataque (presión extra cada turno)`,
+      );
+    }
+    if (highStrengthRatio && !targetSelfDestructs) {
+      pts += 14;
+      highlights.push(`aporta alta Fuerza (${target.damage}) para su Coste ${target.cost}`);
+    }
+    if (reanDestroysAtEnd && !targetSelfDestructs) {
+      pts += 6;
+      highlights.push(`al destruirse en Fase Final vuelve al Cementerio para repetir el ciclo`);
+    }
+
+    const explanation =
+      targetSelfDestructs
+        ? `${highlights[0]} (Fuerza ${target.damage ?? 0} por Coste ${target.cost ?? 0}).`
+        : `${reanimator.name} revive a ${target.name} (Coste ${target.cost ?? 0}) desde el Cementerio${hit.effect.entersAttacking ? " directo a Línea de Ataque" : ""}: ${highlights.join("; ")}.`;
+
+    return {
+      points: pts,
+      category: "Ciclo Auto-Alimentado",
+      signals: ["bounce_or_reanimate_ally", "graveyard_payoff"],
+      explanation,
+    };
+  });
+
+  // =========================================================================
+  // PATRÓN 3: PROTEGER / HABILITAR MOTOR DE ATAQUE (`on_attack` / `on_damage`)
+  // Ej.: Tesoro de Mowa + Nathair-Teine (vuelve Imbloqueable al motor para que sobreviva y repita cada turno)
+  // =========================================================================
+  registerBestDirection((enabler, enablerSem, attacker, attackerSem) => {
+    if (attacker.typeSlug !== "aliado") return null;
+    if (!enablerSem.grantsUnblockable) return null;
+    if (attackerSem.keywords.includes("imbloqueable")) return null;
+    if (hasSelfDestructSideEffect(attackerSem)) return null;
+
+    const attackEngineAbility = (attackerSem.abilities ?? []).find(
+      (a) =>
+        (a.timing === "on_attack" || a.timing === "on_damage") &&
+        a.effects.some((e) =>
+          [
+            "play_from_graveyard",
+            "play_from_deck",
+            "draw",
+            "tutor_to_hand",
+            "mill_opponent",
+            "destroy",
+            "exile",
+            "recycle_gy_to_deck",
+          ].includes(e.action),
+        ),
+    );
+
+    if (attackEngineAbility) {
+      const revivesAllies = attackEngineAbility.effects.some(
+        (e) => e.action === "play_from_graveyard" || e.action === "play_from_deck",
+      );
+      const pts = 56 + (revivesAllies ? 14 : 0);
+      const extraNote = revivesAllies
+        ? " y obliga al rival a gastar bloqueadores en los aliados revividos descartables"
+        : "";
+      return {
+        points: pts,
+        category: "Proteger Motor de Ataque",
+        signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
+        explanation: `${enabler.name} vuelve Imbloqueable a ${attacker.name} para disparar su motor al atacar sin morir bloqueado${extraNote}.`,
+      };
+    }
+
+    // Si no es motor de ataque pero tiene alta fuerza (≥ 5), sigue siendo un buen combo de Combate y Evasión (ej. Dragón Demonio / Vouivre)
+    if ((attacker.damage ?? 0) >= 5) {
+      return {
+        points: 32,
+        category: "Combate y Evasión",
+        signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
+        explanation: `${enabler.name} otorga Imbloqueable a ${attacker.name} (Fuerza ${attacker.damage}) para conectar daño directo al Mazo Castillo rival.`,
+      };
+    }
+
+    return null;
+  });
+
+  // =========================================================================
+  // PATRÓN 4: SACRIFICIO ACTIVO ↔ DISPARO POSITIVO AL SALIR
+  // Ej.: Lady Calvaur + Draig Ifanc, Vouivre + Draig Ifanc, Aliento de Luz + Draig Ifanc, Lady Calvaur + Draco Pútrido
+  // =========================================================================
   registerBestDirection((sacCard, sacSem, leaveCard, leaveSem) => {
     if (!leaveSem.roles.includes("leave_trigger") || leaveCard.typeSlug !== "aliado") return null;
     const leaveEvents = leaveSem.leaveTriggerEvents ?? [];
     const outlet = findMatchingSacrificeOutlet(sacSem, leaveCard, leaveEvents);
     if (!outlet) return null;
 
-    let pts = 52;
-    if (outlet.fromGraveyard) pts += 12;
+    let pts = 54;
+    if (outlet.fromGraveyard) pts += 14;
     if (leaveSem.roles.includes("gold_ramp") || leaveSem.roles.includes("draw")) pts += 10;
     if (leaveSem.roles.includes("gold_ramp") && (sacCard.cost ?? 0) >= 5) pts += 8;
 
@@ -344,9 +555,10 @@ function evaluateCardPair(
     };
   });
 
-  // 2. MOTOR DE CEMENTERIO ESTRICTO:
-  // SOLO alimentador real (descarte de mano / self-mill) ↔ payoff real de cementerio (exhumar como Lady Calvaur / Joya de Dragón)
-  // Excluye recicladores genéricos como Kilgharrah y sacrificadores ocasionales como Lady Calvaur actuando de "fuel"
+  // =========================================================================
+  // PATRÓN 5: MOTOR DE CEMENTERIO (Descarte / Auto-Mill → Payoff desde Cementerio)
+  // Incluye bonus especial para Excalibur (fuerza = coste descartado) + Lady Calvaur (C:7 -> +7 fuerza + lista en Cementerio)
+  // =========================================================================
   registerBestDirection((fuelCard, fuelSem, payCard, paySem) => {
     const isRealFuel =
       fuelSem.roles.includes("self_mill_discard") ||
@@ -357,6 +569,19 @@ function evaluateCardPair(
       paySem.activationCosts.includes("exile_graveyard");
 
     if (!isRealFuel || !isRealPayoff) return null;
+
+    const scalesWithDiscardedCost = (fuelSem.abilities ?? []).some((a) =>
+      a.effects.some((e) => e.scalesWith === "per_discarded_cost"),
+    );
+
+    if (scalesWithDiscardedCost && (payCard.cost ?? 0) >= 5) {
+      return {
+        points: 64,
+        category: "Motor de Cementerio",
+        signals: ["graveyard_fuel", "graveyard_payoff"],
+        explanation: `Descartar a ${payCard.name} (Coste ${payCard.cost}) con ${fuelCard.name} otorga +${payCard.cost} a la fuerza y además deja a ${payCard.name} en el Cementerio lista para activar su habilidad desde allí.`,
+      };
+    }
 
     const pts = 34 + (paySem.keywords.includes("exhumar_cementerio") ? 8 : 0);
     const fuelMethod = fuelSem.activationCosts.includes("discard_hand")
@@ -371,43 +596,90 @@ function evaluateCardPair(
     };
   });
 
-  // 3. REANIMACIÓN / TUTOR DIRIGIDO / REBOTE CON SCOPE ESTRICTO
-  // Valida exactamente minCost, maxCost, raza, tipo y requiredNameToken (ej. Nathair-Teine C≤1, Arco Montadragón C≥4, Fiesta de Mayo "fiesta")
+  // =========================================================================
+  // PATRÓN 6: ESCALERA DE CURVA (`cost+1` — ej. Tormenta de Dragón)
+  // =========================================================================
+  registerBestDirection((ladderCard, ladderSem, target) => {
+    if (target.typeSlug !== "aliado" || target.cost === null) return null;
+    const ladderHit = (ladderSem.abilities ?? []).find((a) =>
+      a.effects.some(
+        (e) =>
+          e.action === "play_from_deck" &&
+          e.costRelative === "cost+1" &&
+          e.target &&
+          scopeMatchesCard(e.target, target),
+      ),
+    );
+    if (!ladderHit || target.cost < 5) return null;
+
+    return {
+      points: 36 + (target.cost >= 6 ? 6 : 0),
+      category: "Escalera de Curva",
+      signals: ["bounce_or_reanimate_ally", "high_cost_finisher"],
+      explanation: `${ladderCard.name} permite escalar desterrando un Aliado de Coste ${target.cost - 1} para bajar directo del Mazo Castillo a ${target.name} (Coste ${target.cost}) sin pagar su coste.`,
+    };
+  });
+
+  // =========================================================================
+  // PATRÓN 7: TUTOR DIRIGIDO / PLAY FROM DECK (con penalización si impone destierro a finisher sin Furia!)
+  // =========================================================================
   registerBestDirection((loopCard, loopSem, targetCard, targetSem) => {
+    // Si ya tiene efecto play_from_graveyard (Patrón 2) o costRelative cost+1 (Patrón 6), no duplicar aquí
+    const isCostLadder = (loopSem.abilities ?? []).some((a) =>
+      a.effects.some((e) => e.costRelative === "cost+1"),
+    );
+    if (isCostLadder) return null;
+
     const spec = findMatchingRecursionSpec(loopSem, targetCard);
-    if (!spec) return null;
+    if (!spec || spec.kind === "reanimate") return null;
 
-    if (spec.kind === "reanimate" || spec.kind === "play_from_deck") {
-      const hasStrongPayoff =
-        targetSem.produces.includes("etb_value") ||
-        (targetCard.damage ?? 0) >= 4 ||
-        (targetCard.cost ?? 0) >= 4;
-      if (!hasStrongPayoff) return null;
+    if (spec.kind === "play_from_deck") {
+      // Comprobar si la habilidad impone destierro al final del turno sobre el objetivo (ej. Cruz Templaria)
+      const deckHit = findPlayEffectWithTarget(loopSem, ["play_from_deck"], targetCard);
+      const exilesAtEnd = deckHit?.ability.sideEffects.some(
+        (se) => se.appliesTo === "affected_target" && se.kind === "forced_exile_end_turn",
+      );
+      const hasHaste =
+        targetSem.keywords.includes("furia") || targetSem.roles.includes("haste_aggro");
+      const triggersExileLeave =
+        (targetSem.leaveTriggerEvents ?? []).includes("leave_any") ||
+        (targetSem.leaveTriggerEvents ?? []).includes("exile");
 
-      const pts =
-        38 +
-        (targetSem.produces.includes("etb_value") ? 6 : 0) +
-        ((targetCard.damage ?? 0) >= 5 ? 6 : 0);
-      const zoneLabel = spec.fromZone === "cementerio" ? "desde el Cementerio" : "desde tu Mazo Castillo";
+      if (exilesAtEnd) {
+        // Ya fue puntuado en Patrón 1 si tiene leave_trigger; si NO lo tiene y es un finisher caro sin Furia (ej. Lady Calvaur), DESCARTAR!
+        if (triggersExileLeave) return null;
+        if (!hasHaste) return null;
+        if ((targetCard.damage ?? 0) < 4) return null;
+        return {
+          points: 34,
+          category: "Tutor / Reanimación",
+          signals: ["bounce_or_reanimate_ally", "combat_evasion_or_haste"],
+          explanation: `${loopCard.name} baja a ${targetCard.name} (Fuerza ${targetCard.damage}, Furia) directo desde el Mazo Castillo para atacar ese mismo turno antes de ser desterrado.`,
+        };
+      }
+
+      // Tutor al juego SIN destierro al final (ej. La Llama Fría): solo tiene sentido para cartas más caras o igual que el talismán
+      const minWorthCost = Math.max(4, loopCard.cost ?? 0);
+      if ((targetCard.cost ?? 0) < minWorthCost) return null;
+
       return {
-        points: pts,
-        category: "Repetir Entrada (ETB)",
-        signals: ["bounce_or_reanimate_ally", "etb_value"],
-        explanation: `${loopCard.name} puede jugar a ${targetCard.name} (Coste ${targetCard.cost ?? 0}) ${zoneLabel} sin pagar su coste.`,
+        points: 42 + ((targetCard.cost ?? 0) >= 6 ? 8 : 0),
+        category: "Tutor / Reanimación",
+        signals: ["bounce_or_reanimate_ally", "high_cost_finisher"],
+        explanation: `${loopCard.name} baja gratis a ${targetCard.name} (Coste ${targetCard.cost}) desde tu Mazo Castillo generando ventaja de Oros.`,
       };
     }
 
     if (spec.kind === "bounce_own") {
       if (!targetSem.produces.includes("etb_value")) return null;
       return {
-        points: 36,
+        points: 38,
         category: "Repetir Entrada (ETB)",
         signals: ["bounce_or_reanimate_ally", "etb_value"],
         explanation: `${loopCard.name} devuelve a ${targetCard.name} a tu Mano para repetir su efecto al entrar en juego (${targetSem.summary}).`,
       };
     }
 
-    // Tutor dirigido a la mano: solo puntuar si el tutor es selectivo (coste específico o busca en cementerio) y el objetivo es pieza clave
     if (spec.kind === "tutor_to_hand") {
       const isSelective =
         spec.scope.minCost !== null ||
@@ -420,14 +692,14 @@ function evaluateCardPair(
         targetSem.roles.includes("leave_trigger");
       if (!isSelective || !isKeyTarget) return null;
 
-      const pts = 32 + (spec.fromZone === "cementerio" ? 6 : 0);
+      const pts = 34 + (spec.fromZone === "cementerio" ? 6 : 0);
       const zoneLabel =
         spec.fromZone === "cementerio"
           ? "en tu Cementerio o Mazo Castillo"
           : "en tu Mazo Castillo";
       return {
         points: pts,
-        category: "Repetir Entrada (ETB)",
+        category: "Tutor / Reanimación",
         signals: ["bounce_or_reanimate_ally", "etb_value"],
         explanation: `${loopCard.name} busca a ${targetCard.name} (Coste ${targetCard.cost ?? 0}) ${zoneLabel} y lo pone en tu Mano.`,
       };
@@ -436,19 +708,15 @@ function evaluateCardPair(
     return null;
   });
 
-  // 4. RAMP DE OROS ↔ FINISHER / OBJETIVO COMPATIBLE (VERIFICACIÓN ESTRICTA DE SCOPE)
+  // =========================================================================
+  // RAMP DE OROS ↔ FINISHER COMPATIBLE (alcance estricto)
+  // =========================================================================
   registerBestDirection((rampCard, rampSem, bigCard) => {
     if (bigCard.typeSlug === "oro" || bigCard.cost === null) return null;
     const matchedSpec = findMatchingRampSpec(rampSem, bigCard);
     if (!matchedSpec) return null;
 
-    // Si es un efecto play_free que ya fue evaluado como Reanimación/Tutor con scope, evitar doble conteo inflado
-    if (
-      matchedSpec.kind === "play_free" &&
-      (rampSem.recursionSpecs ?? []).some((r) => scopeMatchesCard(r.scope, bigCard))
-    ) {
-      return null;
-    }
+    if (matchedSpec.kind === "play_free") return null;
 
     const isSpecializedScope =
       !matchedSpec.scope.cardTypes.includes("any") ||
@@ -478,7 +746,9 @@ function evaluateCardPair(
     };
   });
 
-  // 5. SUBTIPO COMPARTIDO (Draco, Sir, Minotauro, Sidhe, etc.) con pertenencia real
+  // =========================================================================
+  // SUBTIPO COMPARTIDO (Draco, Sir, Minotauro, Sidhe, etc.)
+  // =========================================================================
   const sharedSubtypes = getSharedSubtypes(semA, semB);
   if (sharedSubtypes.length > 0) {
     const aMatchedSubtype = sharedSubtypes.find(
@@ -501,45 +771,30 @@ function evaluateCardPair(
     }
   }
 
-  // 6. COMBATE Y EVASIÓN
-  registerBestDirection((enablerCard, enablerSem, allyCard, allySem) => {
+  // =========================================================================
+  // BUFF DE COMBATE / SOPORTE ESPECIALIZADO (Armas / Tótems)
+  // =========================================================================
+  registerBestDirection((buffCard, buffSem, allyCard, allySem) => {
     if (allyCard.typeSlug !== "aliado") return null;
-
-    if (
-      enablerSem.grantsUnblockable &&
-      !allySem.keywords.includes("imbloqueable") &&
-      (allyCard.damage ?? 0) >= 4
-    ) {
-      const pts = 26 + ((allyCard.damage ?? 0) >= 5 ? 6 : 0);
-      return {
-        points: pts,
-        category: "Combate y Evasión",
-        signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
-        explanation: `${enablerCard.name} otorga Imbloqueable a ${allyCard.name} (Fuerza ${allyCard.damage}) para conectar daño directo al Mazo Castillo rival.`,
-      };
-    }
-
     if (
       allySem.produces.includes("combat_evasion_or_haste") &&
-      enablerSem.roles.includes("buff") &&
-      (enablerCard.typeSlug === "arma" ||
-        enablerCard.typeSlug === "talisman" ||
-        enablerCard.typeSlug === "totem" ||
-        enablerCard.typeSlug === "oro")
+      buffSem.roles.includes("buff") &&
+      (buffCard.typeSlug === "arma" ||
+        buffCard.typeSlug === "talisman" ||
+        buffCard.typeSlug === "totem" ||
+        buffCard.typeSlug === "oro")
     ) {
       const kw = allySem.keywords.includes("imbloqueable") ? "Imbloqueable" : "Furia";
       return {
         points: 24,
         category: "Combate y Evasión",
         signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
-        explanation: `${enablerCard.name} amplifica la fuerza de ${allyCard.name} (${kw}) para acelerar el cierre de partida.`,
+        explanation: `${buffCard.name} amplifica la fuerza de ${allyCard.name} (${kw}) para acelerar el cierre de partida.`,
       };
     }
-
     return null;
   });
 
-  // 7. SOPORTE ESPECIALIZADO (Armas / Tótems)
   if (
     (cardA.typeSlug === "arma" && semB.consumes.includes("weapon_synergy")) ||
     (cardB.typeSlug === "arma" && semA.consumes.includes("weapon_synergy"))
@@ -567,7 +822,7 @@ function evaluateCardPair(
     );
   }
 
-  if (totalScore < 22 || !bestExplanation) return null;
+  if (totalScore < 24 || !bestExplanation) return null;
 
   return {
     score: Math.min(100, totalScore),
@@ -578,8 +833,7 @@ function evaluateCardPair(
 }
 
 /**
- * Detecta combinaciones internas reales entre las cartas presentes en el mazo,
- * validando estrictamente contratos de evento, raza, tipo de carta y coste.
+ * Detecta combinaciones internas reales entre las cartas presentes en el mazo.
  */
 export function detectInternalSynergies(
   entries: DeckCardEntry[],
@@ -641,6 +895,66 @@ export function detectInternalSynergies(
   }
 
   return selected;
+}
+
+/**
+ * Explorador de Combos por Carta: dada cualquier carta del catálogo (ej. Nathair-Teine o Cruz Templaria),
+ * descubre todas las cartas legales compatibles que generan combos reales con ella (incluidas cartas poco usadas).
+ */
+export function exploreCombosForCard(
+  sourceCard: CardDTO,
+  candidates: CardDTO[],
+  format: DeckFormatMode,
+  limit: number = 24,
+): CardComboMatch[] {
+  if (sourceCard.isBasicGold) return [];
+  const sourceSem = ensureCardSemantics(sourceCard);
+  const isTar = format === "racial-edicion" || format === "racial-libre";
+  const sourceRace =
+    sourceCard.typeSlug === "aliado" && sourceCard.raceSlug !== "noraza"
+      ? sourceCard.raceSlug
+      : (sourceSem.restrictions?.requiredRaces?.[0] ?? null);
+
+  const matches: CardComboMatch[] = [];
+
+  for (const cand of candidates) {
+    if (cand.id === sourceCard.id || cand.normalizedName === sourceCard.normalizedName) continue;
+    if (cand.isBasicGold) continue;
+    if (isTar && (cand.banStatus === "banned" || cand.maxCopies <= 0)) continue;
+
+    // Respetar compatibilidad racial en formatos TAR
+    if (isTar && sourceRace) {
+      if (cand.typeSlug === "aliado" && cand.raceSlug !== sourceRace) continue;
+    }
+
+    const candSem = ensureCardSemantics(cand);
+    const candReqRaces = candSem.restrictions?.requiredRaces ?? [];
+    if (sourceRace && candReqRaces.length > 0 && !candReqRaces.includes(sourceRace)) continue;
+
+    if (candSem.restrictions?.requiredNameToken) {
+      if (!abilityMentionsWord(sourceCard.normalizedName, candSem.restrictions.requiredNameToken)) {
+        continue;
+      }
+    }
+
+    const evalRes = evaluateCardPair(sourceCard, sourceSem, cand, candSem);
+    if (!evalRes) continue;
+
+    matches.push({
+      partner: cand,
+      category: evalRes.category,
+      score: evalRes.score,
+      explanation: evalRes.explanation,
+      signals: evalRes.signals,
+    });
+  }
+
+  matches.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.partner.name.localeCompare(b.partner.name);
+  });
+
+  return matches.slice(0, limit);
 }
 
 /**
@@ -725,7 +1039,8 @@ export function recommendSynergisticCards(
     if (
       candSem.roles.length === 0 &&
       candSem.produces.length === 0 &&
-      candSem.consumes.length === 0
+      candSem.consumes.length === 0 &&
+      (candSem.abilities?.length ?? 0) === 0
     ) {
       continue;
     }
@@ -805,7 +1120,7 @@ export function recommendSynergisticCards(
       );
     }
 
-    if (score < 28 || reasons.length === 0) continue;
+    if (score < 32 || reasons.length === 0) continue;
 
     scored.push({
       card: candidate,

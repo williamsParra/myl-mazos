@@ -147,6 +147,114 @@ export type SynergySignal =
   | "totem_synergy"
   | "gold_synergy";
 
+export type AbilityTiming =
+  | "static"
+  | "on_enter"
+  | "on_attack"
+  | "on_damage"
+  | "on_leave_destroy"
+  | "on_leave_shuffle"
+  | "on_leave_exile"
+  | "on_leave_any"
+  | "on_discard"
+  | "vigilia_activated"
+  | "war_response"
+  | "final_phase"
+  | "from_graveyard";
+
+export interface AbilityCondition {
+  onlyRace?: string | null;
+  minAlliesOfRace?: { race: string; count: number } | null;
+  minCardsOfType?: { type: CardTypeScope; count: number } | null;
+  requiresSubtype?: string | null;
+  requiresNameToken?: string | null;
+  opponentMinAllies?: number | null;
+}
+
+export type AtomicCostKind =
+  | "pay_gold"
+  | "exile_self"
+  | "destroy_self"
+  | "shuffle_self"
+  | "destroy_own"
+  | "exile_own"
+  | "shuffle_own"
+  | "bounce_own"
+  | "discard_hand"
+  | "self_mill"
+  | "exile_own_graveyard"
+  | "recycle_own_graveyard";
+
+export interface AtomicAbilityCost {
+  kind: AtomicCostKind;
+  target?: TargetScope | null;
+  amount?: number | null;
+}
+
+export type AtomicEffectAction =
+  | "destroy"
+  | "exile"
+  | "shuffle"
+  | "bounce"
+  | "negate"
+  | "cancel_ability"
+  | "draw"
+  | "tutor_to_hand"
+  | "play_from_deck"
+  | "play_from_graveyard"
+  | "return_from_graveyard_to_hand"
+  | "recycle_gy_to_deck"
+  | "generate_gold"
+  | "put_gold_in_play"
+  | "reduce_cost"
+  | "untap_gold"
+  | "buff_strength"
+  | "debuff_strength"
+  | "grant_unblockable"
+  | "grant_haste"
+  | "grant_protection"
+  | "prevent_damage"
+  | "prevent_leave"
+  | "mill_opponent"
+  | "discard_opponent"
+  | "self_mill";
+
+export type EffectScaleMode =
+  | "per_copy_in_play"
+  | "per_ally_race"
+  | "per_ally_attacking"
+  | "per_discarded_cost"
+  | "per_gold";
+
+export interface AtomicAbilityEffect {
+  action: AtomicEffectAction;
+  owner: "opponent" | "own" | "self" | "all";
+  target?: TargetScope | null;
+  entersAttacking?: boolean;
+  costRelative?: "cost+1" | "cost-1" | "lte_cost" | null;
+  amount?: number | null;
+  scalesWith?: EffectScaleMode | null;
+}
+
+export type SideEffectKind =
+  | "forced_exile_end_turn"
+  | "forced_destroy_end_turn"
+  | "forced_shuffle_end_turn"
+  | "destroy_if_silenced";
+
+export interface AtomicSideEffect {
+  kind: SideEffectKind;
+  appliesTo: "self" | "affected_target";
+}
+
+export interface AtomicAbility {
+  timing: AbilityTiming;
+  condition?: AbilityCondition;
+  costs: AtomicAbilityCost[];
+  effects: AtomicAbilityEffect[];
+  sideEffects: AtomicSideEffect[];
+}
+
 export interface CardSemantics {
   schemaVersion?: number;
   source?: "llm" | "deterministic";
@@ -163,6 +271,7 @@ export interface CardSemantics {
   sacrificeOutlets?: SacrificeOutletSpec[];
   leaveTriggerEvents?: LeaveEventType[];
   recursionSpecs?: RecursionOrTutorSpec[];
+  abilities?: AtomicAbility[];
   grantsUnblockable?: boolean;
   selfExileCost?: boolean;
   summary: string;
@@ -423,13 +532,33 @@ export interface DeckDiagnosticItem {
 }
 
 export type SynergyCategory =
+  | "Desventaja → Ventaja"
+  | "Ciclo Auto-Alimentado"
+  | "Proteger Motor de Ataque"
   | "Sacrificio + Salida"
   | "Motor de Cementerio"
+  | "Escalera de Curva"
   | "Ramp + Finisher"
+  | "Tutor / Reanimación"
   | "Repetir Entrada (ETB)"
   | "Sinergia Tribal / Subtipo"
   | "Combate y Evasión"
   | "Soporte Especializado";
+
+export interface CardComboMatch {
+  partner: CardDTO;
+  category: SynergyCategory;
+  score: number;
+  explanation: string;
+  signals: SynergySignal[];
+}
+
+export interface CardComboExplorerResponse {
+  card: CardDTO;
+  format: DeckFormatMode;
+  totalFound: number;
+  combos: CardComboMatch[];
+}
 
 export interface InternalSynergyPair {
   cardA: { id: number; name: string; imageUrl: string; typeName: string; cost: number | null };

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mylApi } from "./api/mylApi";
+import { CardComboExplorerModal } from "./components/CardComboExplorerModal";
 import { CardGrid } from "./components/CardGrid";
 import { CardModal } from "./components/CardModal";
 import { DeckAnalyzerModal } from "./components/DeckAnalyzerModal";
@@ -68,6 +69,7 @@ export function App() {
 
   // UI auxiliares
   const [inspectedCard, setInspectedCard] = useState<CardDTO | null>(null);
+  const [comboExplorerCard, setComboExplorerCard] = useState<CardDTO | null>(null);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
   const [ioModalMode, setIoModalMode] = useState<"import" | "export" | null>(null);
   const [exportText, setExportText] = useState("");
@@ -734,7 +736,7 @@ export function App() {
 
       <DeckAnalyzerModal
         open={analyzerOpen}
-        suppressEscape={inspectedCard !== null}
+        suppressEscape={inspectedCard !== null || comboExplorerCard !== null}
         deckName={deckName}
         format={format}
         entries={deckEntries}
@@ -751,6 +753,19 @@ export function App() {
         onClose={() => setInspectedCard(null)}
         onAdd={handleAddCard}
         onRemove={handleRemoveCard}
+        onExploreCombos={(c) => {
+          setInspectedCard(null);
+          setComboExplorerCard(c);
+        }}
+      />
+
+      <CardComboExplorerModal
+        card={comboExplorerCard}
+        format={format}
+        deckQuantities={deckQuantities}
+        onClose={() => setComboExplorerCard(null)}
+        onSelectCard={setComboExplorerCard}
+        onAddCard={handleAddCard}
       />
 
       <DeckImportExportModal

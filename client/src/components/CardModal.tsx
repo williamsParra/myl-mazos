@@ -15,6 +15,7 @@ interface CardModalProps {
   onClose: () => void;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
+  onExploreCombos?: (card: CardDTO) => void;
 }
 
 export function CardModal({
@@ -24,6 +25,7 @@ export function CardModal({
   onClose,
   onAdd,
   onRemove,
+  onExploreCombos,
 }: CardModalProps) {
   useEffect(() => {
     if (!card) return;
@@ -101,6 +103,16 @@ export function CardModal({
               </button>
             </div>
           </div>
+          {onExploreCombos && !card.isBasicGold && (
+            <button
+              type="button"
+              onClick={() => onExploreCombos(card)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Explorar Combos de esta Carta
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col justify-between gap-4 pr-4">

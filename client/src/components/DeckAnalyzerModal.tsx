@@ -68,9 +68,14 @@ const CATEGORY_META: Record<
 };
 
 const SYNERGY_BADGE_STYLE: Record<SynergyCategory, string> = {
+  "Desventaja → Ventaja": "border-emerald-400/50 bg-emerald-500/20 text-emerald-200",
+  "Ciclo Auto-Alimentado": "border-cyan-400/50 bg-cyan-500/20 text-cyan-200",
+  "Proteger Motor de Ataque": "border-amber-400/50 bg-amber-500/20 text-amber-200",
   "Sacrificio + Salida": "border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-200",
   "Motor de Cementerio": "border-purple-500/40 bg-purple-500/15 text-purple-200",
+  "Escalera de Curva": "border-orange-500/40 bg-orange-500/15 text-orange-200",
   "Ramp + Finisher": "border-amber-500/40 bg-amber-500/15 text-amber-200",
+  "Tutor / Reanimación": "border-sky-500/40 bg-sky-500/15 text-sky-200",
   "Repetir Entrada (ETB)": "border-cyan-500/40 bg-cyan-500/15 text-cyan-200",
   "Sinergia Tribal / Subtipo": "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
   "Combate y Evasión": "border-rose-500/40 bg-rose-500/15 text-rose-200",
