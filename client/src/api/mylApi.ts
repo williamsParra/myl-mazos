@@ -3,6 +3,10 @@ import type {
   CardComboExplorerResponse,
   CardsPageResponse,
   CatalogMetaResponse,
+  ComboFeedbackItem,
+  ComboFeedbackKind,
+  ComboFeedbackListResponse,
+  ComboFeedbackVerdict,
   DeckDeepAnalyzeResponse,
   DeckDetailDTO,
   DeckFormatMode,
@@ -170,6 +174,36 @@ export const mylApi = {
     return apiFetch<ImportTextResult>("/api/decks/import-text", {
       method: "POST",
       body: JSON.stringify({ text }),
+    });
+  },
+
+  listComboFeedback(signal?: AbortSignal): Promise<ComboFeedbackListResponse> {
+    return apiFetch<ComboFeedbackListResponse>("/api/combo-feedback", { signal });
+  },
+
+  saveComboFeedback(payload: {
+    feedbackKey: string;
+    kind: ComboFeedbackKind;
+    cardAId: number | null;
+    cardBId: number | null;
+    cardAName: string;
+    cardBName: string;
+    category: string;
+    explanation: string;
+    verdict: ComboFeedbackVerdict;
+    note?: string;
+    format: string;
+    deckName?: string;
+  }): Promise<ComboFeedbackItem> {
+    return apiFetch<ComboFeedbackItem>("/api/combo-feedback", {
+      method: "POST",
+      body: JSON.stringify({ note: "", deckName: "", ...payload }),
+    });
+  },
+
+  deleteComboFeedback(feedbackKey: string): Promise<void> {
+    return apiFetch<void>(`/api/combo-feedback/${encodeURIComponent(feedbackKey)}`, {
+      method: "DELETE",
     });
   },
 };

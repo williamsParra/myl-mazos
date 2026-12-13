@@ -22,12 +22,16 @@ import {
   getFormatLabel,
   isTarFormat,
   type CardDTO,
+  type ComboFeedbackItem,
+  type ComboFeedbackKind,
+  type ComboFeedbackVerdict,
   type DeckCardEntry,
   type DeckDeepAnalysisResult,
   type DeckFormatMode,
   type FunctionalRoleBreakdown,
   type SynergyCategory,
 } from "../types/myl";
+import { ComboFeedbackControls } from "./ComboFeedbackControls";
 
 interface DeckAnalyzerModalProps {
   open: boolean;
@@ -98,6 +102,68 @@ export function DeckAnalyzerModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedRole, setExpandedRole] = useState<string | null>(null);
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, ComboFeedbackItem>>({});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    mylApi
+      .listComboFeedback(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const map: Record<string, ComboFeedbackItem> = {};
+        for (const item of res.items) map[item.feedbackKey] = item;
+        setFeedbackMap(map);
+      })
+      .catch(() => {
+        // silencioso
+      });
+    return () => controller.abort();
+  }, [open]);
+
+  const handleSaveFeedback = async (payload: {
+    feedbackKey: string;
+    kind: ComboFeedbackKind;
+    cardAId: number | null;
+    cardBId: number | null;
+    cardAName: string;
+    cardBName: string;
+    category: string;
+    explanation: string;
+    verdict: ComboFeedbackVerdict;
+    note?: string;
+  }) => {
+    setSavingKey(payload.feedbackKey);
+    try {
+      const saved = await mylApi.saveComboFeedback({
+        ...payload,
+        format,
+        deckName: deckName || "",
+      });
+      setFeedbackMap((prev) => ({ ...prev, [saved.feedbackKey]: saved }));
+    } finally {
+      setSavingKey((prev) => (prev === payload.feedbackKey ? null : prev));
+    }
+  };
+
+  const handleClearFeedback = async (feedbackKey: string) => {
+    setSavingKey(feedbackKey);
+    try {
+      await mylApi.deleteComboFeedback(feedbackKey);
+      setFeedbackMap((prev) => {
+        const next = { ...prev };
+        delete next[feedbackKey];
+        return next;
+      });
+    } finally {
+      setSavingKey((prev) => (prev === feedbackKey ? null : prev));
+    }
+  };
+
+  const feedbackItems = Object.values(feedbackMap);
+  const goodFeedbackCount = feedbackItems.filter((i) => i.verdict === "good").length;
+  const badFeedbackCount = feedbackItems.filter((i) => i.verdict === "bad").length;
 
   useEffect(() => {
     if (!open || suppressEscape) return;
@@ -785,13 +851,20 @@ export function DeckAnalyzerModal({
                 <div className="space-y-6">
                   {/* Combos detectados dentro del mazo */}
                   <div>
-                    <div className="mb-3 flex items-center justify-between">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
                         Combinaciones y Sinergias Detectadas en tu Mazo ({analysis.internalSynergies.length})
                       </h3>
-                      <span className="text-[11px] text-slate-400">
-                        Ordenadas por impacto y consistencia
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        {(goodFeedbackCount > 0 || badFeedbackCount > 0) && (
+                          <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 tabular-nums text-slate-300">
+                            Guardados en BD:{" "}
+                            <strong className="text-emerald-300">{goodFeedbackCount} buenos</strong> ·{" "}
+                            <strong className="text-rose-300">{badFeedbackCount} malos</strong>
+                          </span>
+                        )}
+                        <span>Ordenadas por impacto y consistencia</span>
+                      </div>
                     </div>
 
                     {analysis.internalSynergies.length === 0 ? (
@@ -801,71 +874,98 @@ export function DeckAnalyzerModal({
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {analysis.internalSynergies.map((pair, idx) => (
-                          <div
-                            key={`${pair.cardA.id}-${pair.cardB.id}-${idx}`}
-                            className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 transition hover:border-amber-500/35"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${SYNERGY_BADGE_STYLE[pair.category]}`}
-                              >
-                                {pair.category}
-                              </span>
-                              <span className="text-xs font-bold tabular-nums text-amber-300">
-                                Sinergia {pair.score}/100
-                              </span>
-                            </div>
+                        {analysis.internalSynergies.map((pair, idx) => {
+                          const minId = Math.min(pair.cardA.id, pair.cardB.id);
+                          const maxId = Math.max(pair.cardA.id, pair.cardB.id);
+                          const fbKey = `internal:${minId}:${maxId}`;
+                          return (
+                            <div
+                              key={`${pair.cardA.id}-${pair.cardB.id}-${idx}`}
+                              className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 transition hover:border-amber-500/35"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${SYNERGY_BADGE_STYLE[pair.category]}`}
+                                >
+                                  {pair.category}
+                                </span>
+                                <span className="text-xs font-bold tabular-nums text-amber-300">
+                                  Sinergia {pair.score}/100
+                                </span>
+                              </div>
 
-                            <div className="mt-3 flex items-center gap-2.5">
-                              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 p-2">
-                                <img
-                                  src={pair.cardA.imageUrl}
-                                  alt={pair.cardA.name}
-                                  className="h-11 w-8 shrink-0 rounded object-cover"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                                  }}
-                                />
-                                <div className="min-w-0">
-                                  <div className="truncate text-xs font-bold text-slate-100">
-                                    {pair.cardA.name}
+                              <div className="mt-3 flex items-center gap-2.5">
+                                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 p-2">
+                                  <img
+                                    src={pair.cardA.imageUrl}
+                                    alt={pair.cardA.name}
+                                    className="h-11 w-8 shrink-0 rounded object-cover"
+                                    onError={(e) => {
+                                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                                    }}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-bold text-slate-100">
+                                      {pair.cardA.name}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {pair.cardA.typeName}
+                                      {pair.cardA.cost !== null ? ` · C${pair.cardA.cost}` : ""}
+                                    </div>
                                   </div>
-                                  <div className="text-[10px] text-slate-400">
-                                    {pair.cardA.typeName}
-                                    {pair.cardA.cost !== null ? ` · C${pair.cardA.cost}` : ""}
+                                </div>
+
+                                <Link2 className="h-4 w-4 shrink-0 text-amber-400" />
+
+                                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 p-2">
+                                  <img
+                                    src={pair.cardB.imageUrl}
+                                    alt={pair.cardB.name}
+                                    className="h-11 w-8 shrink-0 rounded object-cover"
+                                    onError={(e) => {
+                                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                                    }}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="truncate text-xs font-bold text-slate-100">
+                                      {pair.cardB.name}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {pair.cardB.typeName}
+                                      {pair.cardB.cost !== null ? ` · C${pair.cardB.cost}` : ""}
+                                    </div>
                                   </div>
                                 </div>
                               </div>
 
-                              <Link2 className="h-4 w-4 shrink-0 text-amber-400" />
+                              <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+                                {pair.explanation}
+                              </p>
 
-                              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/90 p-2">
-                                <img
-                                  src={pair.cardB.imageUrl}
-                                  alt={pair.cardB.name}
-                                  className="h-11 w-8 shrink-0 rounded object-cover"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                                  }}
+                              <div className="mt-2.5 border-t border-slate-800/80 pt-2">
+                                <ComboFeedbackControls
+                                  existing={feedbackMap[fbKey]}
+                                  busy={savingKey === fbKey}
+                                  onVote={(verdict, note) =>
+                                    void handleSaveFeedback({
+                                      feedbackKey: fbKey,
+                                      kind: "internal_combo",
+                                      cardAId: pair.cardA.id,
+                                      cardBId: pair.cardB.id,
+                                      cardAName: pair.cardA.name,
+                                      cardBName: pair.cardB.name,
+                                      category: pair.category,
+                                      explanation: pair.explanation,
+                                      verdict,
+                                      note,
+                                    })
+                                  }
+                                  onClear={() => void handleClearFeedback(fbKey)}
                                 />
-                                <div className="min-w-0">
-                                  <div className="truncate text-xs font-bold text-slate-100">
-                                    {pair.cardB.name}
-                                  </div>
-                                  <div className="text-[10px] text-slate-400">
-                                    {pair.cardB.typeName}
-                                    {pair.cardB.cost !== null ? ` · C${pair.cardB.cost}` : ""}
-                                  </div>
-                                </div>
                               </div>
                             </div>
-
-                            <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
-                              {pair.explanation}
-                            </p>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -956,22 +1056,43 @@ export function DeckAnalyzerModal({
                                   </ul>
                                 </div>
 
-                                <div className="flex items-center justify-between border-t border-slate-800/80 pt-2">
-                                  <span className="text-[11px] text-slate-500">
-                                    En mazo:{" "}
-                                    <strong className="tabular-nums text-slate-300">
-                                      {qty}/{maxAllowed}
-                                    </strong>
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onAddCard(rec.card)}
-                                    disabled={qty >= maxAllowed}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
-                                  >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Agregar
-                                  </button>
+                                <div className="space-y-2 border-t border-slate-800/80 pt-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[11px] text-slate-500">
+                                      En mazo:{" "}
+                                      <strong className="tabular-nums text-slate-300">
+                                        {qty}/{maxAllowed}
+                                      </strong>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onAddCard(rec.card)}
+                                      disabled={qty >= maxAllowed}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      Agregar
+                                    </button>
+                                  </div>
+                                  <ComboFeedbackControls
+                                    existing={feedbackMap[`rec:${rec.card.id}`]}
+                                    busy={savingKey === `rec:${rec.card.id}`}
+                                    onVote={(verdict, note) =>
+                                      void handleSaveFeedback({
+                                        feedbackKey: `rec:${rec.card.id}`,
+                                        kind: "recommendation",
+                                        cardAId: rec.card.id,
+                                        cardBId: null,
+                                        cardAName: rec.card.name,
+                                        cardBName: rec.matchedDeckCards.join(", "),
+                                        category: "Recomendación",
+                                        explanation: rec.reasons.join(" | "),
+                                        verdict,
+                                        note,
+                                      })
+                                    }
+                                    onClear={() => void handleClearFeedback(`rec:${rec.card.id}`)}
+                                  />
                                 </div>
                               </div>
                             </div>

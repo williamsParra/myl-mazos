@@ -6,9 +6,12 @@ import {
   getFormatLabel,
   type CardComboExplorerResponse,
   type CardDTO,
+  type ComboFeedbackItem,
+  type ComboFeedbackVerdict,
   type DeckFormatMode,
   type SynergyCategory,
 } from "../types/myl";
+import { ComboFeedbackControls } from "./ComboFeedbackControls";
 
 interface CardComboExplorerModalProps {
   card: CardDTO | null;
@@ -46,6 +49,69 @@ export function CardComboExplorerModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<SynergyCategory | "all">("all");
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, ComboFeedbackItem>>({});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!card) return;
+    const controller = new AbortController();
+    mylApi
+      .listComboFeedback(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const map: Record<string, ComboFeedbackItem> = {};
+        for (const item of res.items) map[item.feedbackKey] = item;
+        setFeedbackMap(map);
+      })
+      .catch(() => {
+        // silencioso
+      });
+    return () => controller.abort();
+  }, [card]);
+
+  const handleSaveFeedback = async (
+    fbKey: string,
+    partner: CardDTO,
+    category: SynergyCategory,
+    explanation: string,
+    verdict: ComboFeedbackVerdict,
+    note?: string,
+  ) => {
+    if (!card) return;
+    setSavingKey(fbKey);
+    try {
+      const saved = await mylApi.saveComboFeedback({
+        feedbackKey: fbKey,
+        kind: "explorer_combo",
+        cardAId: card.id,
+        cardBId: partner.id,
+        cardAName: card.name,
+        cardBName: partner.name,
+        category,
+        explanation,
+        verdict,
+        note,
+        format,
+      });
+      setFeedbackMap((prev) => ({ ...prev, [saved.feedbackKey]: saved }));
+    } finally {
+      setSavingKey((prev) => (prev === fbKey ? null : prev));
+    }
+  };
+
+  const handleClearFeedback = async (fbKey: string) => {
+    setSavingKey(fbKey);
+    try {
+      await mylApi.deleteComboFeedback(fbKey);
+      setFeedbackMap((prev) => {
+        const next = { ...prev };
+        delete next[fbKey];
+        return next;
+      });
+    } finally {
+      setSavingKey((prev) => (prev === fbKey ? null : prev));
+    }
+  };
 
   useEffect(() => {
     if (!card) return;
@@ -248,24 +314,45 @@ export function CardComboExplorerModal({
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectCard(m.partner)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
-                        >
-                          <Link2 className="h-3.5 w-3.5" />
-                          Explorar sus combos
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onAddCard(m.partner)}
-                          disabled={maxAllowed === 0 || qty >= maxAllowed}
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          {qty > 0 ? `Agregar (${qty}/${maxAllowed})` : "Agregar"}
-                        </button>
+                      <div className="space-y-2 border-t border-slate-800/80 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectCard(m.partner)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                            Explorar sus combos
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAddCard(m.partner)}
+                            disabled={maxAllowed === 0 || qty >= maxAllowed}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            {qty > 0 ? `Agregar (${qty}/${maxAllowed})` : "Agregar"}
+                          </button>
+                        </div>
+                        <ComboFeedbackControls
+                          existing={feedbackMap[`explorer:${Math.min(card.id, m.partner.id)}:${Math.max(card.id, m.partner.id)}`]}
+                          busy={savingKey === `explorer:${Math.min(card.id, m.partner.id)}:${Math.max(card.id, m.partner.id)}`}
+                          onVote={(verdict, note) =>
+                            void handleSaveFeedback(
+                              `explorer:${Math.min(card.id, m.partner.id)}:${Math.max(card.id, m.partner.id)}`,
+                              m.partner,
+                              m.category,
+                              m.explanation,
+                              verdict,
+                              note,
+                            )
+                          }
+                          onClear={() =>
+                            void handleClearFeedback(
+                              `explorer:${Math.min(card.id, m.partner.id)}:${Math.max(card.id, m.partner.id)}`,
+                            )
+                          }
+                        />
                       </div>
                     </div>
                   </div>

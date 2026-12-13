@@ -560,6 +560,33 @@ export interface CardComboExplorerResponse {
   combos: CardComboMatch[];
 }
 
+export type ComboFeedbackKind = "internal_combo" | "recommendation" | "explorer_combo";
+export type ComboFeedbackVerdict = "good" | "bad";
+
+export interface ComboFeedbackItem {
+  feedbackKey: string;
+  kind: ComboFeedbackKind;
+  cardAId: number | null;
+  cardBId: number | null;
+  cardAName: string;
+  cardBName: string;
+  category: string;
+  explanation: string;
+  verdict: ComboFeedbackVerdict;
+  note: string;
+  format: string;
+  deckName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ComboFeedbackListResponse {
+  total: number;
+  goodCount: number;
+  badCount: number;
+  items: ComboFeedbackItem[];
+}
+
 export interface InternalSynergyPair {
   cardA: { id: number; name: string; imageUrl: string; typeName: string; cost: number | null };
   cardB: { id: number; name: string; imageUrl: string; typeName: string; cost: number | null };
