@@ -1,4 +1,4 @@
-import { Link2, Loader2, Plus, Sparkles, X } from "lucide-react";
+import { Eye, Link2, Loader2, Plus, Sparkles, X, ZoomIn } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { mylApi } from "../api/mylApi";
 import {
@@ -15,10 +15,12 @@ import { ComboFeedbackControls } from "./ComboFeedbackControls";
 
 interface CardComboExplorerModalProps {
   card: CardDTO | null;
+  suppressEscape?: boolean;
   format: DeckFormatMode;
   deckQuantities: Map<number, number>;
   onClose: () => void;
   onSelectCard: (card: CardDTO) => void;
+  onInspectCard: (card: CardDTO) => void;
   onAddCard: (card: CardDTO) => void;
 }
 
@@ -39,10 +41,12 @@ const BADGE_STYLE: Record<SynergyCategory, string> = {
 
 export function CardComboExplorerModal({
   card,
+  suppressEscape = false,
   format,
   deckQuantities,
   onClose,
   onSelectCard,
+  onInspectCard,
   onAddCard,
 }: CardComboExplorerModalProps) {
   const [data, setData] = useState<CardComboExplorerResponse | null>(null);
@@ -114,7 +118,7 @@ export function CardComboExplorerModal({
   };
 
   useEffect(() => {
-    if (!card) return;
+    if (!card || suppressEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -123,7 +127,7 @@ export function CardComboExplorerModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [card, onClose]);
+  }, [card, suppressEscape, onClose]);
 
   useEffect(() => {
     if (!card) {
@@ -171,7 +175,7 @@ export function CardComboExplorerModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-5"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -184,20 +188,37 @@ export function CardComboExplorerModal({
         {/* Header con la carta fuente */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 bg-slate-950/90 p-5">
           <div className="flex min-w-0 items-start gap-4">
-            <img
-              src={card.imageUrl}
-              alt={card.name}
-              className="h-24 w-[68px] shrink-0 rounded-lg border border-amber-500/40 bg-slate-900 object-cover"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
+            <button
+              type="button"
+              onClick={() => onInspectCard(card)}
+              title={`Ver ${card.name} de cerca`}
+              className="group relative h-24 w-[68px] shrink-0 overflow-hidden rounded-lg border border-amber-500/40 bg-slate-900 transition hover:border-amber-400"
+            >
+              <img
+                src={card.imageUrl}
+                alt={card.name}
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                }}
+              />
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100">
+                <ZoomIn className="h-4 w-4 text-amber-300" />
+              </span>
+            </button>
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
                 <Sparkles className="h-3.5 w-3.5" />
                 Explorador de Combos · {getFormatLabel(format)}
               </div>
-              <h2 className="font-display mt-0.5 text-xl font-bold text-slate-50">{card.name}</h2>
+              <button
+                type="button"
+                onClick={() => onInspectCard(card)}
+                className="font-display mt-0.5 block text-left text-xl font-bold text-slate-50 transition hover:text-amber-300"
+                title={`Ver ${card.name} de cerca`}
+              >
+                {card.name}
+              </button>
               <div className="mt-0.5 text-xs text-slate-400">
                 {card.typeName}
                 {card.raceSlug !== "noraza" ? ` · ${card.raceName}` : ""}
@@ -206,7 +227,7 @@ export function CardComboExplorerModal({
                 {" · "}
                 {card.editionTitle}
               </div>
-              <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-300">
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
                 {card.ability || "Sin habilidad."}
               </p>
             </div>
@@ -279,14 +300,24 @@ export function CardComboExplorerModal({
                     key={`${m.partner.id}-${m.category}`}
                     className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 transition hover:border-amber-500/35"
                   >
-                    <img
-                      src={m.partner.imageUrl}
-                      alt={m.partner.name}
-                      className="h-24 w-[68px] shrink-0 rounded-lg border border-slate-700 bg-slate-900 object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = "none";
-                      }}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => onInspectCard(m.partner)}
+                      title={`Ver ${m.partner.name} de cerca y leer su habilidad`}
+                      className="group relative h-24 w-[68px] shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-900 transition hover:border-amber-400"
+                    >
+                      <img
+                        src={m.partner.imageUrl}
+                        alt={m.partner.name}
+                        className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = "none";
+                        }}
+                      />
+                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition group-hover:opacity-100">
+                        <ZoomIn className="h-4 w-4 text-amber-300" />
+                      </span>
+                    </button>
 
                     <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
                       <div>
@@ -300,30 +331,56 @@ export function CardComboExplorerModal({
                             {m.score}/100
                           </span>
                         </div>
-                        <div className="mt-1.5 truncate text-sm font-bold text-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => onInspectCard(m.partner)}
+                          title={`Ver ${m.partner.name} de cerca`}
+                          className="mt-1.5 block max-w-full truncate text-left text-sm font-bold text-slate-100 transition hover:text-amber-300 hover:underline underline-offset-2"
+                        >
                           {m.partner.name}
-                        </div>
+                        </button>
                         <div className="text-[11px] text-slate-400">
                           {m.partner.typeName}
                           {m.partner.raceSlug !== "noraza" ? ` · ${m.partner.raceName}` : ""}
                           {m.partner.cost !== null ? ` · Coste ${m.partner.cost}` : ""}
                           {m.partner.damage !== null ? ` · Fuerza ${m.partner.damage}` : ""}
                         </div>
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
                           {m.explanation}
                         </p>
+                        <button
+                          type="button"
+                          onClick={() => onInspectCard(m.partner)}
+                          className="mt-2 block w-full rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-left text-[11px] leading-relaxed text-slate-400 transition hover:border-amber-500/40 hover:text-slate-200"
+                          title="Clic para ampliar la carta y leer la habilidad completa"
+                        >
+                          <span className="font-semibold text-slate-300">Habilidad: </span>
+                          <span className="line-clamp-3">
+                            {m.partner.ability || "Sin habilidad."}
+                          </span>
+                        </button>
                       </div>
 
                       <div className="space-y-2 border-t border-slate-800/80 pt-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onSelectCard(m.partner)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
-                          >
-                            <Link2 className="h-3.5 w-3.5" />
-                            Explorar sus combos
-                          </button>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => onInspectCard(m.partner)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 hover:text-amber-200"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              Ver carta
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectCard(m.partner)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                            >
+                              <Link2 className="h-3.5 w-3.5" />
+                              Explorar combos
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => onAddCard(m.partner)}

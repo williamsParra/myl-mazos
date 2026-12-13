@@ -761,10 +761,12 @@ export function App() {
 
       <CardComboExplorerModal
         card={comboExplorerCard}
+        suppressEscape={inspectedCard !== null}
         format={format}
         deckQuantities={deckQuantities}
         onClose={() => setComboExplorerCard(null)}
         onSelectCard={setComboExplorerCard}
+        onInspectCard={setInspectedCard}
         onAddCard={handleAddCard}
       />
 
