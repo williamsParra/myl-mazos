@@ -1,32 +1,35 @@
 import {
   AlertTriangle,
   BarChart3,
-  Check,
   CheckCircle2,
   Copy,
   Download,
   FilePlus2,
-  FolderOpen,
+  GripVertical,
   LayoutGrid,
   List,
   Loader2,
-  Pencil,
+  Minus,
+  PanelBottom,
+  PanelRight,
+  PanelRightClose,
+  Plus,
   Save,
   Trash2,
   Upload,
-  X,
-  ZoomIn,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { mylApi } from "../api/mylApi";
-import {
-  getFormatLabel,
-  type CardDTO,
-  type DeckCardEntry,
-  type DeckDetailDTO,
-  type DeckFormatMode,
-  type DeckSummaryDTO,
+import { useDeckDragDrop } from "../hooks/useDeckDragDrop";
+import type {
+  CardDTO,
+  CatalogMetaResponse,
+  DeckCardEntry,
+  DeckFormatMode,
+  DeckStatsResult,
+  DeckSummaryDTO,
+  DeckValidationResult,
 } from "../types/myl";
+import { InlineCardBrowser } from "./editor/InlineCardBrowser";
 
 interface DecksManagerViewProps {
   savedDecks: DeckSummaryDTO[];
@@ -35,25 +38,32 @@ interface DecksManagerViewProps {
   activeDeckId: string | null;
   activeDeckName: string;
   activeDeckFormat: DeckFormatMode;
-  activeDeckCardCount: number;
+  activeDeckEntries: DeckCardEntry[];
+  deckQuantities: Map<number, number>;
+  validation: DeckValidationResult | null;
+  stats: DeckStatsResult | null;
+  meta: CatalogMetaResponse | null;
+  savingDeck: boolean;
   busyDeckId: string | null;
   onRetryLoad: () => void;
+  onSelectDeck: (deckId: string) => void;
   onCreateNewDeck: () => void;
-  onOpenImport: () => void;
-  onEditDeck: (deckId: string) => void;
-  onAnalyzeDeck: (deckId: string) => void;
-  onAnalyzeActiveDeck: () => void;
-  onContinueActiveDeck: () => void;
+  onDeckNameChange: (name: string) => void;
+  onDeckFormatChange: (format: DeckFormatMode) => void;
+  onAddCard: (card: CardDTO) => void;
+  onRemoveCard: (cardId: number) => void;
   onSaveActiveDeck: () => void;
+  onAnalyzeActiveDeck: () => void;
+  onOpenImport: () => void;
   onInspectCard: (card: CardDTO) => void;
   onExportDeck: (name: string, cards: DeckCardEntry[]) => void;
-  onUpdateDeckMeta: (
-    deckId: string,
-    patch: { name: string; description: string; format: DeckFormatMode },
-  ) => Promise<void>;
   onDuplicateDeck: (deckId: string) => Promise<void>;
   onDeleteDeck: (deckId: string) => Promise<void>;
 }
+
+type GroupMode = "type" | "cost";
+type DisplayMode = "stacks" | "expanded" | "list";
+type BrowserLayout = "side" | "bottom" | "hidden";
 
 const TYPE_SECTIONS: Array<{ slug: string; label: string }> = [
   { slug: "aliado", label: "Aliados" },
@@ -63,20 +73,16 @@ const TYPE_SECTIONS: Array<{ slug: string; label: string }> = [
   { slug: "oro", label: "Oros" },
 ];
 
-function normalizeFormat(raw: string): DeckFormatMode {
-  if (raw === "racial-libre" || raw === "libre") return raw;
-  return "racial-edicion";
-}
-
-function formatDateCl(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("es-CL", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
+const COST_SECTIONS: Array<{ key: number; label: string }> = [
+  { key: -1, label: "Oros" },
+  { key: 0, label: "Coste 0" },
+  { key: 1, label: "Coste 1" },
+  { key: 2, label: "Coste 2" },
+  { key: 3, label: "Coste 3" },
+  { key: 4, label: "Coste 4" },
+  { key: 5, label: "Coste 5" },
+  { key: 6, label: "Coste 6+" },
+];
 
 export function DecksManagerView({
   savedDecks,
@@ -85,810 +91,729 @@ export function DecksManagerView({
   activeDeckId,
   activeDeckName,
   activeDeckFormat,
-  activeDeckCardCount,
+  activeDeckEntries,
+  deckQuantities,
+  validation,
+  stats,
+  meta,
+  savingDeck,
   busyDeckId,
   onRetryLoad,
+  onSelectDeck,
   onCreateNewDeck,
-  onOpenImport,
-  onEditDeck,
-  onAnalyzeDeck,
-  onAnalyzeActiveDeck,
-  onContinueActiveDeck,
+  onDeckNameChange,
+  onDeckFormatChange,
+  onAddCard,
+  onRemoveCard,
   onSaveActiveDeck,
+  onAnalyzeActiveDeck,
+  onOpenImport,
   onInspectCard,
   onExportDeck,
-  onUpdateDeckMeta,
   onDuplicateDeck,
   onDeleteDeck,
 }: DecksManagerViewProps) {
-  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(activeDeckId);
-  const [selectedDetail, setSelectedDetail] = useState<DeckDetailDTO | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [detailRefreshTick, setDetailRefreshTick] = useState(0);
+  const [groupMode, setGroupMode] = useState<GroupMode>("type");
+  const [displayMode, setDisplayMode] = useState<DisplayMode>("stacks");
+  const [browserLayout, setBrowserLayout] = useState<BrowserLayout>("side");
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [expandCopies, setExpandCopies] = useState(false);
-
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState("");
-  const [draftDescription, setDraftDescription] = useState("");
-  const [draftFormat, setDraftFormat] = useState<DeckFormatMode>("racial-edicion");
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  // Seleccionar automáticamente el mazo activo o el primero guardado
+  // Al entrar a Mis Mazos, si no hay mazo cargado todavía y existen mazos guardados, cargar el primero automáticamente
   useEffect(() => {
-    if (savedDecks.length === 0) {
-      setSelectedDeckId(null);
-      setSelectedDetail(null);
-      return;
+    if (!loading && activeDeckId === null && activeDeckEntries.length === 0 && savedDecks.length > 0) {
+      const first = savedDecks[0];
+      if (first) onSelectDeck(first.id);
     }
-    if (selectedDeckId && savedDecks.some((d) => d.id === selectedDeckId)) {
-      return;
-    }
-    if (activeDeckId && savedDecks.some((d) => d.id === activeDeckId)) {
-      setSelectedDeckId(activeDeckId);
-      return;
-    }
-    setSelectedDeckId(savedDecks[0]!.id);
-  }, [savedDecks, selectedDeckId, activeDeckId]);
+  }, [loading, activeDeckId, activeDeckEntries.length, savedDecks, onSelectDeck]);
 
-  // Cargar las 50 cartas del mazo seleccionado
+  // Resetear confirmación de borrado al cambiar de mazo
   useEffect(() => {
-    if (!selectedDeckId) {
-      setSelectedDetail(null);
-      setDetailError(null);
-      return;
+    setConfirmDelete(false);
+  }, [activeDeckId]);
+
+  const {
+    dragging,
+    overZone,
+    startDrag,
+    endDrag,
+    deckDropHandlers,
+    removeDropHandlers,
+  } = useDeckDragDrop({ onAddCard, onRemoveCard });
+
+  const totalCards = useMemo(
+    () => activeDeckEntries.reduce((sum, e) => sum + e.quantity, 0),
+    [activeDeckEntries],
+  );
+
+  // Detectar raza y edición dominantes del mazo activo para el filtro "Compatibles" del buscador
+  const { detectedRaceSlug, detectedEditionSlug } = useMemo(() => {
+    const races = new Map<string, number>();
+    const editions = new Map<string, number>();
+    for (const e of activeDeckEntries) {
+      if (e.card.typeSlug === "aliado" && e.card.raceSlug && e.card.raceSlug !== "noraza") {
+        races.set(e.card.raceSlug, (races.get(e.card.raceSlug) ?? 0) + e.quantity);
+      }
+      if (e.card.editionSlug) {
+        editions.set(e.card.editionSlug, (editions.get(e.card.editionSlug) ?? 0) + e.quantity);
+      }
     }
-    let cancelled = false;
-    setLoadingDetail(true);
-    setDetailError(null);
+    let topRace: string | null = null;
+    let maxR = 0;
+    for (const [r, c] of races) {
+      if (c > maxR) {
+        maxR = c;
+        topRace = r;
+      }
+    }
+    let topEd: string | null = null;
+    let maxE = 0;
+    for (const [ed, c] of editions) {
+      if (c > maxE) {
+        maxE = c;
+        topEd = ed;
+      }
+    }
+    return { detectedRaceSlug: topRace, detectedEditionSlug: topEd };
+  }, [activeDeckEntries]);
 
-    mylApi
-      .getDeck(selectedDeckId)
-      .then((detail) => {
-        if (!cancelled) setSelectedDetail(detail);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setDetailError(
-            err instanceof Error ? err.message : "No se pudo cargar el contenido del mazo",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDetail(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedDeckId, detailRefreshTick, savedDecks]);
-
+  // Secciones agrupadas del mazo
   const groupedSections = useMemo(() => {
-    if (!selectedDetail) return [];
-    return TYPE_SECTIONS.map((sec) => {
-      const items = selectedDetail.cards
-        .filter((e) => e.card.typeSlug === sec.slug)
-        .sort(
-          (a, b) =>
-            (a.card.cost ?? -1) - (b.card.cost ?? -1) ||
-            a.card.name.localeCompare(b.card.name),
-        );
-      const count = items.reduce((s, e) => s + e.quantity, 0);
-      return { ...sec, items, count };
+    const sorted = [...activeDeckEntries].sort(
+      (a, b) => (a.card.cost ?? -1) - (b.card.cost ?? -1) || a.card.name.localeCompare(b.card.name),
+    );
+
+    if (groupMode === "type") {
+      return TYPE_SECTIONS.map((sec) => {
+        const items = sorted.filter((e) => e.card.typeSlug === sec.slug);
+        return {
+          key: sec.slug,
+          label: sec.label,
+          count: items.reduce((s, e) => s + e.quantity, 0),
+          items,
+        };
+      }).filter((sec) => sec.count > 0);
+    }
+
+    return COST_SECTIONS.map((sec) => {
+      const items = sorted.filter((e) => {
+        if (sec.key === -1) return e.card.typeSlug === "oro";
+        if (e.card.typeSlug === "oro") return false;
+        const c = e.card.cost ?? 0;
+        return sec.key === 6 ? c >= 6 : c === sec.key;
+      });
+      return {
+        key: String(sec.key),
+        label: sec.label,
+        count: items.reduce((s, e) => s + e.quantity, 0),
+        items,
+      };
     }).filter((sec) => sec.count > 0);
-  }, [selectedDetail]);
+  }, [activeDeckEntries, groupMode]);
 
-  const startInlineEdit = (deck: DeckSummaryDTO) => {
-    setConfirmDeleteId(null);
-    setEditingId(deck.id);
-    setDraftName(deck.name);
-    setDraftDescription(deck.description || "");
-    setDraftFormat(normalizeFormat(deck.format));
-  };
+  const errorIssues = validation?.issues.filter((i) => i.severity === "error") ?? [];
+  const isValid = validation?.isValid ?? totalCards === 50;
+  const maxCurveCount = Math.max(1, ...(stats?.costCurve.map((c) => c.count) ?? [1]));
 
-  const commitInlineEdit = async (deckId: string) => {
-    const cleanName = draftName.trim();
-    if (!cleanName) return;
-    await onUpdateDeckMeta(deckId, {
-      name: cleanName,
-      description: draftDescription.trim(),
-      format: draftFormat,
-    });
-    setEditingId(null);
-    if (deckId === selectedDeckId) setDetailRefreshTick((t) => t + 1);
-  };
-
-  const totalSelectedCards = selectedDetail
-    ? selectedDetail.cards.reduce((s, e) => s + e.quantity, 0)
-    : 0;
-  const selectedFmt = selectedDetail ? normalizeFormat(selectedDetail.format) : "racial-edicion";
+  const isDraggingFromCatalog = dragging?.source === "catalog";
+  const isDraggingFromDeck = dragging?.source === "deck";
 
   return (
-    <section className="mx-auto w-full max-w-[1520px] space-y-5 px-4 py-5 sm:px-6">
-      {/* Cabecera operativa */}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800 pb-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-            Gestión de Mazos
-          </p>
-          <h2 className="font-display mt-0.5 text-2xl font-bold text-slate-50">
-            Mis Mazos Guardados
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Selecciona cualquier mazo para ver sus 50 cartas al instante, abrir el Analizador
-            Táctico, duplicar variantes o editar en el Buscador.
-          </p>
+    <div className="flex h-[calc(100vh-57px)] flex-col overflow-hidden bg-[#0B0B0D]">
+      {/* 1. Topbar compacta del Editor de Mazos */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#23232A] bg-[#121215] px-4 py-2.5">
+        {/* Izquierda: selector de mazo + nombre inline + formato */}
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <select
+            value={activeDeckId ?? "__draft__"}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val === "__new__") onCreateNewDeck();
+              else if (val !== "__draft__") onSelectDeck(val);
+            }}
+            aria-label="Seleccionar mazo guardado"
+            className="max-w-[200px] rounded-md border border-[#23232A] bg-[#19191E] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+          >
+            {activeDeckId === null && (
+              <option value="__draft__">Borrador sin guardar</option>
+            )}
+            {savedDecks.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.totalCards})
+              </option>
+            ))}
+            <option value="__new__">+ Nuevo mazo vacío</option>
+          </select>
+
+          <input
+            type="text"
+            value={activeDeckName}
+            onChange={(e) => onDeckNameChange(e.target.value)}
+            placeholder="Nombre del mazo…"
+            aria-label="Nombre del mazo"
+            className="w-44 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[#F4F4F6] placeholder-[#71717A] transition-colors duration-150 hover:border-[#23232A] hover:bg-[#19191E] focus:border-[#E5A93B] focus:bg-[#0B0B0D] focus:outline-none sm:w-52"
+          />
+
+          <select
+            value={activeDeckFormat}
+            onChange={(e) => onDeckFormatChange(e.target.value as DeckFormatMode)}
+            aria-label="Formato del mazo"
+            className="rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 py-1.5 text-xs text-[#A1A1AA] focus:border-[#E5A93B] focus:outline-none"
+          >
+            <option value="racial-edicion">Racial Edición</option>
+            <option value="racial-libre">Racial Libre</option>
+            <option value="libre">Libre</option>
+          </select>
         </div>
 
+        {/* Derecha: contador 50/50 + mini-curva + acciones */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Salud del mazo + mini curva */}
+          <div className="flex items-center gap-3 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2.5 py-1">
+            <span
+              className={`inline-flex items-center gap-1 font-mono text-xs font-bold ${
+                isValid && totalCards === 50
+                  ? "text-emerald-400"
+                  : totalCards > 50 || errorIssues.length > 0
+                    ? "text-rose-400"
+                    : "text-[#E5A93B]"
+              }`}
+              title={
+                errorIssues.length > 0
+                  ? errorIssues.map((i) => i.message).join(" · ")
+                  : "Mazo válido"
+              }
+            >
+              {isValid && totalCards === 50 ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5" />
+              )}
+              {totalCards}/50
+            </span>
+
+            {stats && (
+              <div
+                className="hidden items-end gap-0.5 sm:flex"
+                title="Curva de coste (0 a 6+)"
+              >
+                {stats.costCurve.map((b) => {
+                  const h = Math.max(2, Math.round((b.count / maxCurveCount) * 18));
+                  return (
+                    <div
+                      key={b.cost}
+                      className="w-1.5 rounded-t-[1px] bg-[#E5A93B]/75"
+                      style={{ height: `${h}px` }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={onOpenImport}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            onClick={onAnalyzeActiveDeck}
+            disabled={totalCards === 0}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#34343E] bg-[#19191E] px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F6] transition-colors duration-150 hover:border-[#E5A93B] hover:text-[#E5A93B] disabled:opacity-40"
           >
-            <Upload className="h-3.5 w-3.5" />
-            Importar Lista
+            <BarChart3 className="h-3.5 w-3.5" />
+            Analizar
+          </button>
+
+          <button
+            type="button"
+            onClick={onSaveActiveDeck}
+            disabled={savingDeck || totalCards === 0}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#E5A93B] px-3 py-1.5 text-xs font-bold text-[#0B0B0D] transition-colors duration-150 hover:bg-[#EFC062] disabled:opacity-40"
+          >
+            {savingDeck ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            Guardar
+          </button>
+
+          {/* Acciones secundarias compactas */}
+          <div className="flex items-center gap-1 border-l border-[#23232A] pl-2">
+            <button
+              type="button"
+              onClick={onCreateNewDeck}
+              title="Nuevo mazo"
+              aria-label="Nuevo mazo"
+              className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#F4F4F6]"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onOpenImport}
+              title="Importar lista desde texto"
+              aria-label="Importar mazo"
+              className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#F4F4F6]"
+            >
+              <Upload className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={totalCards === 0}
+              onClick={() => onExportDeck(activeDeckName || "Mazo", activeDeckEntries)}
+              title="Exportar lista a texto"
+              aria-label="Exportar mazo"
+              className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#F4F4F6] disabled:opacity-35"
+            >
+              <Download className="h-3.5 w-3.5" />
+            </button>
+            {activeDeckId && (
+              <>
+                <button
+                  type="button"
+                  disabled={busyDeckId === activeDeckId}
+                  onClick={() => void onDuplicateDeck(activeDeckId)}
+                  title="Duplicar mazo"
+                  aria-label="Duplicar mazo"
+                  className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#F4F4F6] disabled:opacity-35"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+                {confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      void onDeleteDeck(activeDeckId);
+                    }}
+                    className="rounded-md border border-rose-500/60 bg-rose-500/20 px-2 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30"
+                  >
+                    Confirmar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    title="Eliminar mazo"
+                    aria-label="Eliminar mazo"
+                    className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-rose-500/15 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Sub-barra de controles del Lienzo + posición del Buscador */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#23232A] bg-[#0B0B0D] px-4 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Agrupar por */}
+          <div className="inline-flex rounded-md border border-[#23232A] bg-[#121215] p-0.5">
+            <button
+              type="button"
+              onClick={() => setGroupMode("type")}
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                groupMode === "type"
+                  ? "bg-[#222228] text-[#F4F4F6]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+            >
+              Por Tipo
+            </button>
+            <button
+              type="button"
+              onClick={() => setGroupMode("cost")}
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                groupMode === "cost"
+                  ? "bg-[#222228] text-[#F4F4F6]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+            >
+              Por Curva
+            </button>
+          </div>
+
+          {/* Vista */}
+          <div className="inline-flex rounded-md border border-[#23232A] bg-[#121215] p-0.5">
+            <button
+              type="button"
+              onClick={() => setDisplayMode("stacks")}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                displayMode === "stacks"
+                  ? "bg-[#222228] text-[#F4F4F6]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+            >
+              <LayoutGrid className="h-3 w-3" /> Pilas
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode("expanded")}
+              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                displayMode === "expanded"
+                  ? "bg-[#222228] text-[#F4F4F6]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+            >
+              50 Cartas
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayMode("list")}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                displayMode === "list"
+                  ? "bg-[#222228] text-[#F4F4F6]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+            >
+              <List className="h-3 w-3" /> Lista
+            </button>
+          </div>
+
+          <span className="hidden text-[11px] text-[#71717A] md:inline">
+            Clic derecho en una carta para quitar 1 copia · Arrastra para agregar o sacar
+          </span>
+        </div>
+
+        {/* Layout del buscador integrado */}
+        <div className="inline-flex items-center gap-1 rounded-md border border-[#23232A] bg-[#121215] p-0.5">
+          <button
+            type="button"
+            onClick={() => setBrowserLayout("side")}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+              browserLayout === "side"
+                ? "bg-[#222228] text-[#E5A93B]"
+                : "text-[#71717A] hover:text-[#A1A1AA]"
+            }`}
+            title="Buscador al lado derecho"
+          >
+            <PanelRight className="h-3 w-3" /> Al lado
           </button>
           <button
             type="button"
-            onClick={onCreateNewDeck}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            onClick={() => setBrowserLayout("bottom")}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+              browserLayout === "bottom"
+                ? "bg-[#222228] text-[#E5A93B]"
+                : "text-[#71717A] hover:text-[#A1A1AA]"
+            }`}
+            title="Buscador abajo"
           >
-            <FilePlus2 className="h-4 w-4" />
-            Crear Nuevo Mazo
+            <PanelBottom className="h-3 w-3" /> Abajo
+          </button>
+          <button
+            type="button"
+            onClick={() => setBrowserLayout("hidden")}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+              browserLayout === "hidden"
+                ? "bg-[#222228] text-[#E5A93B]"
+                : "text-[#71717A] hover:text-[#A1A1AA]"
+            }`}
+            title="Ocultar buscador"
+          >
+            <PanelRightClose className="h-3 w-3" /> Ocultar
           </button>
         </div>
       </div>
 
-      {/* Banner de borrador activo sin guardar */}
-      {!activeDeckId && activeDeckCardCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-amber-200">
-              Borrador en curso: <span className="text-slate-50">{activeDeckName}</span>
-            </div>
-            <p className="text-[11px] text-amber-200/80">
-              {activeDeckCardCount}/50 cartas · {getFormatLabel(activeDeckFormat)} · Aún no guardado
-              en PostgreSQL
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onContinueActiveDeck}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800"
-            >
-              Seguir editando
-            </button>
-            <button
-              type="button"
-              onClick={onAnalyzeActiveDeck}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-amber-200 transition-colors hover:bg-slate-800"
-            >
-              <BarChart3 className="h-3.5 w-3.5" />
-              Analizar
-            </button>
-            <button
-              type="button"
-              onClick={onSaveActiveDeck}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              <Save className="h-3.5 w-3.5" />
-              Guardar Mazo
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Error al cargar lista */}
+      {/* Error de carga de mazos */}
       {error && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+        <div className="flex shrink-0 items-center justify-between border-b border-rose-500/30 bg-rose-950/25 px-4 py-2 text-xs text-rose-200">
           <span>{error}</span>
           <button
             type="button"
             onClick={onRetryLoad}
-            className="rounded-md border border-rose-400/50 bg-rose-950/60 px-2.5 py-1 font-semibold hover:bg-rose-900/60"
+            className="rounded border border-rose-500/40 px-2 py-0.5 font-medium hover:bg-rose-500/20"
           >
             Reintentar
           </button>
         </div>
       )}
 
-      {/* Cuerpo principal: Lista de mazos + Visor de 50 cartas */}
-      {loading ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[360px_1fr]">
-          <div className="space-y-2.5">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-24 animate-pulse rounded-xl border border-slate-800 bg-slate-900/70"
-              />
-            ))}
-          </div>
-          <div className="h-96 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/60" />
-        </div>
-      ) : savedDecks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 px-6 py-16 text-center">
-          <FolderOpen className="h-10 w-10 text-slate-600" />
-          <h3 className="mt-3 text-base font-semibold text-slate-200">
-            Aún no tienes mazos guardados
-          </h3>
-          <p className="mt-1 max-w-md text-xs text-slate-400">
-            Crea un mazo nuevo para armar tu estrategia en Primer Bloque o importa una lista de
-            texto existente.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={onCreateNewDeck}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              Crear mi primer mazo
-            </button>
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Importar desde texto
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[360px_1fr]">
-          {/* Columna izquierda: Lista seleccionable de mazos */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Mazos ({savedDecks.length})
-              </span>
-              <span className="text-[11px] text-slate-500">Clic para ver sus cartas</span>
+      {/* 3. Workspace Split-View (Mazo Visual + Buscador Integrado) */}
+      <div
+        className={`flex min-h-0 flex-1 ${
+          browserLayout === "bottom" ? "flex-col" : "flex-col lg:flex-row"
+        }`}
+      >
+        {/* PANEL PRINCIPAL: Lienzo Visual del Mazo */}
+        <section
+          aria-label="Lienzo visual del mazo"
+          {...deckDropHandlers}
+          className={`relative min-h-0 flex-1 overflow-y-auto p-4 transition-colors duration-150 ${
+            isDraggingFromCatalog
+              ? overZone === "deck"
+                ? "bg-[#E5A93B]/[0.06] ring-2 ring-inset ring-[#E5A93B]"
+                : "ring-1 ring-inset ring-[#E5A93B]/40"
+              : ""
+          }`}
+        >
+          {/* Banner de drop cuando se arrastra desde el catálogo */}
+          {isDraggingFromCatalog && dragging && (
+            <div className="pointer-events-none sticky top-0 z-20 mb-3 flex items-center justify-center rounded-md border border-[#E5A93B] bg-[#121215]/95 px-3 py-2 text-xs font-semibold text-[#E5A93B]">
+              Soltar aquí para agregar 1 copia de {dragging.card.name}
             </div>
+          )}
 
-            {savedDecks.map((deck) => {
-              const isSelected = deck.id === selectedDeckId;
-              const isActive = deck.id === activeDeckId;
-              const isEditing = editingId === deck.id;
-              const isConfirmingDelete = confirmDeleteId === deck.id;
-              const isBusy = busyDeckId === deck.id;
-              const fmt = normalizeFormat(deck.format);
-              const isComplete = deck.totalCards === 50;
+          {/* Zona de descarte rápido cuando el buscador está oculto y arrastras desde el mazo */}
+          {isDraggingFromDeck && browserLayout === "hidden" && dragging && (
+            <div
+              {...removeDropHandlers}
+              className={`sticky top-0 z-20 mb-3 flex items-center justify-center gap-2 rounded-md border-2 border-dashed px-3 py-3 text-xs font-semibold transition-colors duration-150 ${
+                overZone === "remove"
+                  ? "border-rose-400 bg-rose-950/80 text-rose-100"
+                  : "border-rose-500/50 bg-[#121215]/95 text-rose-200"
+              }`}
+            >
+              <Trash2 className="h-4 w-4" />
+              Soltar aquí para quitar 1 copia de {dragging.card.name}
+            </div>
+          )}
 
-              return (
-                <article
-                  key={deck.id}
-                  onClick={() => {
-                    if (!isEditing) setSelectedDeckId(deck.id);
-                  }}
-                  className={`cursor-pointer rounded-xl border p-3.5 transition-colors ${
-                    isSelected
-                      ? "border-amber-500/70 bg-slate-900"
-                      : "border-slate-800 bg-slate-900/60 hover:border-slate-700 hover:bg-slate-900/90"
-                  }`}
-                >
-                  {isEditing ? (
-                    <div className="space-y-2.5" onClick={(e) => e.stopPropagation()}>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-400">
-                          Nombre del mazo
-                        </label>
-                        <input
-                          type="text"
-                          value={draftName}
-                          onChange={(e) => setDraftName(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              void commitInlineEdit(deck.id);
-                            } else if (e.key === "Escape") {
-                              setEditingId(null);
-                            }
-                          }}
-                          maxLength={100}
-                          autoFocus
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-400">
-                          Formato
-                        </label>
-                        <select
-                          value={draftFormat}
-                          onChange={(e) => setDraftFormat(e.target.value as DeckFormatMode)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
-                        >
-                          <option value="racial-edicion">Racial Edición (TAR)</option>
-                          <option value="racial-libre">Racial Libre (TAR)</option>
-                          <option value="libre">Primer Bloque Libre</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-400">
-                          Descripción
-                        </label>
-                        <input
-                          type="text"
-                          value={draftDescription}
-                          onChange={(e) => setDraftDescription(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              void commitInlineEdit(deck.id);
-                            } else if (e.key === "Escape") {
-                              setEditingId(null);
-                            }
-                          }}
-                          placeholder="Notas de estrategia..."
-                          maxLength={300}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          disabled={isBusy}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
-                        >
-                          <X className="h-3 w-3" />
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void commitInlineEdit(deck.id)}
-                          disabled={isBusy || !draftName.trim()}
-                          className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Check className="h-3 w-3" />
-                          )}
-                          Guardar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h3
-                              title={deck.name}
-                              className="truncate text-sm font-bold text-slate-100"
-                            >
-                              {deck.name}
-                            </h3>
-                            {isActive && (
-                              <span className="shrink-0 rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-300">
-                                Activo
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
-                            <span>{getFormatLabel(fmt)}</span>
-                            <span>·</span>
-                            <span>{formatDateCl(deck.updatedAt)}</span>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                            isComplete
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                              : deck.totalCards > 50
-                                ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
-                                : "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                          }`}
-                        >
-                          {deck.totalCards}/50
-                          {deck.totalCards > 50 ? ` · Inválido (+${deck.totalCards - 50})` : ""}
-                        </span>
-                      </div>
-
-                      {deck.description && (
-                        <p className="line-clamp-2 text-[11px] text-slate-400">
-                          {deck.description}
-                        </p>
-                      )}
-
-                      <div
-                        className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-800/80 pt-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onEditDeck(deck.id)}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-1 text-[11px] font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:opacity-40"
-                          >
-                            <FolderOpen className="h-3 w-3" />
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onAnalyzeDeck(deck.id)}
-                            disabled={isBusy || deck.totalCards === 0}
-                            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 disabled:opacity-40"
-                          >
-                            <BarChart3 className="h-3 w-3" />
-                            Analizar
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => startInlineEdit(deck)}
-                            disabled={isBusy}
-                            title="Editar nombre, descripción y formato"
-                            className="rounded-md border border-slate-800 bg-slate-950 p-1.5 text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDuplicateDeck(deck.id)}
-                            disabled={isBusy}
-                            title="Duplicar mazo"
-                            className="rounded-md border border-slate-800 bg-slate-950 p-1.5 text-slate-400 transition-colors hover:border-slate-700 hover:text-slate-100"
-                          >
-                            <Copy className="h-3 w-3" />
-                          </button>
-                          {isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-950/80 px-1.5 py-0.5 text-[10px]">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={async () => {
-                                  await onDeleteDeck(deck.id);
-                                  setConfirmDeleteId(null);
-                                }}
-                                className="rounded bg-rose-600 px-1.5 py-0.5 font-bold text-white hover:bg-rose-500"
-                              >
-                                Sí
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(null)}
-                                className="px-1 text-slate-300 hover:text-white"
-                              >
-                                No
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(null);
-                                setConfirmDeleteId(deck.id);
-                              }}
-                              disabled={isBusy}
-                              title="Eliminar mazo"
-                              aria-label={`Eliminar mazo ${deck.name}`}
-                              className="rounded-md border border-slate-800 bg-slate-950 p-1.5 text-slate-400 transition-colors hover:border-rose-500/50 hover:text-rose-300"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Panel derecho: Visor visual completo de las 50 cartas */}
-          <div className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/75 p-4 sm:p-5">
-            {loadingDetail ? (
-              <div className="space-y-4">
-                <div className="h-14 animate-pulse rounded-xl bg-slate-800/70" />
-                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
-                  {Array.from({ length: 12 }).map((_, idx) => (
-                    <div
-                      key={idx}
-                      className="aspect-[63/88] animate-pulse rounded-lg border border-slate-800 bg-slate-950/80"
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : detailError ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
-                <span>{detailError}</span>
-                <button
-                  type="button"
-                  onClick={() => setDetailRefreshTick((t) => t + 1)}
-                  className="rounded-md border border-rose-400/50 px-2.5 py-1 font-semibold hover:bg-rose-900/40"
-                >
-                  Reintentar
-                </button>
-              </div>
-            ) : !selectedDetail ? (
-              <div className="py-16 text-center text-xs text-slate-400">
-                Selecciona un mazo de la izquierda para inspeccionar su contenido completo.
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Header del visor de 50 cartas */}
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display truncate text-xl font-bold text-slate-50">
-                        {selectedDetail.name}
-                      </h3>
-                      <span
-                        className={`rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${
-                          totalSelectedCards === 50
-                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                            : totalSelectedCards > 50
-                              ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
-                              : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                        }`}
-                      >
-                        {totalSelectedCards}/50 cartas
-                        {totalSelectedCards > 50 ? ` · Inválido (+${totalSelectedCards - 50})` : ""}
-                      </span>
-                      {selectedDetail.validation.isValid ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Válido · {getFormatLabel(selectedFmt)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          {selectedDetail.validation.issues.filter((i) => i.severity === "error").length}{" "}
-                          error(es) TAR
-                        </span>
-                      )}
-                    </div>
-
-                    {selectedDetail.description && (
-                      <p className="mt-1 text-xs text-slate-400">{selectedDetail.description}</p>
-                    )}
-
-                    {/* Desglose rápido por tipo y promedios */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-                      {groupedSections.map((sec) => (
-                        <span
-                          key={sec.slug}
-                          className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 tabular-nums"
-                        >
-                          <span className="text-slate-400">{sec.label}:</span>{" "}
-                          <strong className="text-slate-100">{sec.count}</strong>
-                        </span>
-                      ))}
-                      <span className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 tabular-nums text-amber-300">
-                        Coste prom. {selectedDetail.stats.averageCost.toFixed(2)}
-                      </span>
-                      <span className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 tabular-nums text-rose-300">
-                        Fuerza prom. {selectedDetail.stats.averageAllyDamage.toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Controles de vista y acciones */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("grid")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                          viewMode === "grid"
-                            ? "bg-amber-500/20 text-amber-200"
-                            : "text-slate-400 hover:text-slate-200"
-                        }`}
-                      >
-                        <LayoutGrid className="h-3.5 w-3.5" />
-                        Visual
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("list")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                          viewMode === "list"
-                            ? "bg-amber-500/20 text-amber-200"
-                            : "text-slate-400 hover:text-slate-200"
-                        }`}
-                      >
-                        <List className="h-3.5 w-3.5" />
-                        Lista
-                      </button>
-                    </div>
-
-                    {viewMode === "grid" && (
-                      <button
-                        type="button"
-                        onClick={() => setExpandCopies((v) => !v)}
-                        title="Alternar entre agrupar copias (3x) o desplegar todas las copias individualmente"
-                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                          expandCopies
-                            ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                            : "border-slate-700 bg-slate-950 text-slate-300 hover:text-slate-100"
-                        }`}
-                      >
-                        {expandCopies ? `Desplegadas (${totalSelectedCards})` : "Agrupadas (3x)"}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => onExportDeck(selectedDetail.name, selectedDetail.cards)}
-                      disabled={selectedDetail.cards.length === 0}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-40"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Exportar
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onAnalyzeDeck(selectedDetail.id)}
-                      disabled={selectedDetail.cards.length === 0}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 disabled:opacity-40"
-                    >
-                      <BarChart3 className="h-3.5 w-3.5" />
-                      Analizar Mazo
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onEditDeck(selectedDetail.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5" />
-                      Editar en Buscador
-                    </button>
-                  </div>
-                </div>
-
-                {/* Contenido de cartas */}
-                {selectedDetail.cards.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-800 py-14 text-center">
-                    <p className="text-xs text-slate-400">Este mazo todavía no tiene cartas.</p>
-                    <button
-                      type="button"
-                      onClick={() => onEditDeck(selectedDetail.id)}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5" />
-                      Agregar cartas en el Buscador
-                    </button>
-                  </div>
-                ) : viewMode === "grid" ? (
-                  <div className="space-y-5">
-                    {groupedSections.map((sec) => {
-                      const renderCards = expandCopies
-                        ? sec.items.flatMap((entry) =>
-                            Array.from({ length: entry.quantity }, (_, copyIdx) => ({
-                              key: `${entry.card.id}-${copyIdx}`,
-                              card: entry.card,
-                              quantity: 1,
-                              showBadge: false,
-                            })),
-                          )
-                        : sec.items.map((entry) => ({
-                            key: `${entry.card.id}`,
-                            card: entry.card,
-                            quantity: entry.quantity,
-                            showBadge: true,
-                          }));
-
-                      return (
-                        <div key={sec.slug} className="space-y-2.5">
-                          <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
-                            <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                              {sec.label} ({sec.count})
-                            </h4>
-                            <span className="text-[11px] text-slate-500">
-                              {sec.items.length} carta(s) distinta(s)
-                            </span>
-                          </div>
-
-                          <div
-                            className={
-                              expandCopies
-                                ? "grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8"
-                                : "grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6"
-                            }
-                          >
-                            {renderCards.map(({ key, card, quantity, showBadge }) => (
-                              <button
-                                key={key}
-                                type="button"
-                                onClick={() => onInspectCard(card)}
-                                title={`${card.name} — clic para ver habilidad, dejar nota o explorar combos`}
-                                className="group relative flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-950 text-left transition-colors hover:border-amber-400/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                              >
-                                <div className="relative aspect-[63/88] w-full overflow-hidden bg-slate-950">
-                                  <img
-                                    src={card.imageUrl}
-                                    alt={card.name}
-                                    loading="lazy"
-                                    className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
-                                    onError={(e) => {
-                                      (e.currentTarget as HTMLImageElement).style.opacity = "0";
-                                    }}
-                                  />
-                                  {showBadge && (
-                                    <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full border border-amber-300/70 bg-amber-500 px-1.5 text-[11px] font-bold tabular-nums text-slate-950 shadow">
-                                      {quantity}x
-                                    </span>
-                                  )}
-                                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                                    <ZoomIn className="h-5 w-5 text-amber-300" />
-                                  </span>
-                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-transparent px-1.5 pb-1 pt-5">
-                                    <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums">
-                                      <span className="truncate text-slate-100">{card.name}</span>
-                                      <span className="shrink-0 text-amber-300">
-                                        {card.cost !== null ? `C${card.cost}` : "Oro"}
-                                        {card.damage !== null ? `/F${card.damage}` : ""}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  /* Vista Lista Compacta */
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {groupedSections.map((sec) => (
-                      <div
-                        key={sec.slug}
-                        className="rounded-xl border border-slate-800 bg-slate-950/80 p-3"
-                      >
-                        <h4 className="mb-2 border-b border-slate-800 pb-1.5 text-xs font-semibold uppercase tracking-wider text-amber-300">
-                          {sec.label} ({sec.count})
-                        </h4>
-                        <ul className="divide-y divide-slate-800/70">
-                          {sec.items.map(({ card, quantity }) => (
-                            <li key={card.id}>
-                              <button
-                                type="button"
-                                onClick={() => onInspectCard(card)}
-                                className="flex w-full items-center justify-between gap-2 py-1.5 text-left text-xs transition-colors hover:text-amber-300"
-                              >
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span className="w-6 shrink-0 font-bold tabular-nums text-amber-300">
-                                    {quantity}x
-                                  </span>
-                                  <span className="truncate font-medium text-slate-100">
-                                    {card.name}
-                                  </span>
-                                </div>
-                                <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
-                                  {card.cost !== null ? `C${card.cost}` : "Oro"}
-                                  {card.damage !== null ? ` · F${card.damage}` : ""}
-                                </span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
+          {/* Alertas de validación compactas */}
+          {errorIssues.length > 0 && (
+            <div className="mb-4 rounded-md border border-rose-500/35 bg-rose-950/20 px-3 py-2 text-xs text-rose-200">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {errorIssues.slice(0, 3).map((issue, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1">
+                    <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
+                    {issue.message}
+                  </span>
+                ))}
+                {errorIssues.length > 3 && (
+                  <span className="text-rose-300/70">+{errorIssues.length - 3} más</span>
                 )}
               </div>
-            )}
+            </div>
+          )}
+
+          {/* Contenido del lienzo */}
+          {loading && activeDeckEntries.length === 0 ? (
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="aspect-[5/7] animate-pulse rounded-md border border-[#23232A] bg-[#121215]"
+                />
+              ))}
+            </div>
+          ) : activeDeckEntries.length === 0 ? (
+            <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-lg border border-dashed border-[#23232A] bg-[#121215]/50 p-8 text-center">
+              <p className="text-sm font-semibold text-[#F4F4F6]">Tu mazo está vacío</p>
+              <p className="mt-1 max-w-sm text-xs text-[#71717A]">
+                Arrastra cartas desde el buscador {browserLayout === "side" ? "de la derecha" : "de abajo"} o pulsa el botón + para empezar a armar tus 50 cartas.
+              </p>
+              {browserLayout === "hidden" && (
+                <button
+                  type="button"
+                  onClick={() => setBrowserLayout("side")}
+                  className="mt-3 rounded-md bg-[#E5A93B] px-3 py-1.5 text-xs font-bold text-[#0B0B0D] hover:bg-[#EFC062]"
+                >
+                  Mostrar Buscador de Cartas
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {groupedSections.map((section) => (
+                <div key={section.key}>
+                  <div className="mb-2 flex items-center justify-between border-b border-[#23232A] pb-1">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                      {section.label}
+                    </h3>
+                    <span className="font-mono text-xs font-semibold text-[#F4F4F6]">
+                      {section.count}
+                    </span>
+                  </div>
+
+                  {displayMode === "list" ? (
+                    <div className="divide-y divide-[#23232A]/70 rounded-md border border-[#23232A] bg-[#121215]">
+                      {section.items.map((entry) => (
+                        <div
+                          key={entry.card.id}
+                          draggable
+                          onDragStart={(e) => startDrag("deck", entry.card, e)}
+                          onDragEnd={endDrag}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            onRemoveCard(entry.card.id);
+                          }}
+                          className="flex cursor-grab items-center justify-between gap-3 px-2.5 py-1.5 text-xs transition-colors duration-150 hover:bg-[#19191E] active:cursor-grabbing"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#52525B]" />
+                            <span className="w-6 font-mono font-bold text-[#E5A93B]">
+                              {entry.quantity}×
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onInspectCard(entry.card)}
+                              className="truncate text-left font-medium text-[#F4F4F6] hover:text-[#E5A93B]"
+                            >
+                              {entry.card.name}
+                            </button>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="font-mono text-[11px] text-[#71717A]">
+                              {entry.card.typeSlug === "oro"
+                                ? "Oro"
+                                : `C${entry.card.cost ?? 0}${entry.card.damage !== null ? ` · F${entry.card.damage}` : ""}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveCard(entry.card.id)}
+                              aria-label={`Quitar 1 copia de ${entry.card.name}`}
+                              className="flex h-6 w-6 items-center justify-center rounded border border-[#23232A] bg-[#0B0B0D] text-[#A1A1AA] hover:border-rose-500/60 hover:text-rose-300"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onAddCard(entry.card)}
+                              aria-label={`Agregar 1 copia de ${entry.card.name}`}
+                              className="flex h-6 w-6 items-center justify-center rounded border border-[#23232A] bg-[#0B0B0D] text-[#F4F4F6] hover:border-[#E5A93B] hover:text-[#E5A93B]"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div
+                      className={`grid gap-2.5 ${
+                        browserLayout === "side"
+                          ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-5"
+                          : "grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8"
+                      }`}
+                    >
+                      {section.items.flatMap((entry) => {
+                        const copiesToRender = displayMode === "expanded" ? entry.quantity : 1;
+                        return Array.from({ length: copiesToRender }).map((_, copyIdx) => (
+                          <div
+                            key={`${entry.card.id}-${copyIdx}`}
+                            draggable
+                            onDragStart={(e) => startDrag("deck", entry.card, e)}
+                            onDragEnd={endDrag}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              onRemoveCard(entry.card.id);
+                            }}
+                            className="group relative cursor-grab overflow-hidden rounded-md border border-[#23232A] bg-[#121215] transition-colors duration-150 hover:border-[#E5A93B]/70 active:cursor-grabbing"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onInspectCard(entry.card)}
+                              className="relative block aspect-[5/7] w-full overflow-hidden bg-[#0B0B0D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A93B]"
+                              title={`${entry.card.name} — Clic: ver detalle · Clic derecho o arrastrar afuera: quitar`}
+                            >
+                              {entry.card.imageUrl ? (
+                                <img
+                                  src={entry.card.imageUrl}
+                                  alt={entry.card.name}
+                                  loading="lazy"
+                                  draggable={false}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full items-center justify-center p-2 text-center text-[11px] text-[#71717A]">
+                                  {entry.card.name}
+                                </div>
+                              )}
+
+                              {/* Contador de pila */}
+                              {displayMode === "stacks" && entry.quantity > 1 && (
+                                <span className="absolute right-1.5 top-1.5 rounded bg-[#0B0B0D]/90 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#E5A93B] ring-1 ring-[#E5A93B]/60">
+                                  ×{entry.quantity}
+                                </span>
+                              )}
+
+                              {/* Controles rápidos al hover */}
+                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/90 to-transparent px-1.5 pb-1.5 pt-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                                <span className="truncate text-[10px] font-medium text-[#F4F4F6]">
+                                  {entry.card.name}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRemoveCard(entry.card.id);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        onRemoveCard(entry.card.id);
+                                      }
+                                    }}
+                                    aria-label={`Quitar 1 copia de ${entry.card.name}`}
+                                    className="flex h-5 w-5 items-center justify-center rounded bg-rose-600/90 text-white hover:bg-rose-500"
+                                  >
+                                    <Minus className="h-3 w-3" />
+                                  </span>
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onAddCard(entry.card);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        onAddCard(entry.card);
+                                      }
+                                    }}
+                                    aria-label={`Agregar 1 copia de ${entry.card.name}`}
+                                    className="flex h-5 w-5 items-center justify-center rounded bg-[#E5A93B] text-[#0B0B0D] hover:bg-[#EFC062]"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          </div>
+                        ));
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* PANEL INTEGRADO: Buscador de Cartas */}
+        {browserLayout !== "hidden" && (
+          <div
+            className={
+              browserLayout === "side"
+                ? "h-[45vh] shrink-0 lg:h-full lg:w-[40%] lg:min-w-[360px] lg:max-w-[500px]"
+                : "h-[42vh] shrink-0"
+            }
+          >
+            <InlineCardBrowser
+              meta={meta}
+              format={activeDeckFormat}
+              detectedRaceSlug={detectedRaceSlug}
+              detectedEditionSlug={detectedEditionSlug}
+              deckQuantities={deckQuantities}
+              layout={browserLayout}
+              dragging={dragging}
+              isRemoveDropOver={overZone === "remove"}
+              removeDropHandlers={removeDropHandlers}
+              onStartDrag={(card, e) => startDrag("catalog", card, e)}
+              onEndDrag={endDrag}
+              onAddCard={onAddCard}
+              onRemoveCard={onRemoveCard}
+              onInspectCard={onInspectCard}
+            />
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </div>
+    </div>
   );
 }

@@ -154,40 +154,35 @@ export function DeckAnalyzerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-2 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Analizador Táctico y Dashboard Matemático"
     >
-      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl">
+      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-[#23232A] bg-[#0B0B0D] shadow-2xl">
         {/* Header */}
-        <header className="flex items-center justify-between gap-4 border-b border-slate-800 bg-slate-900/80 px-5 py-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/35 bg-amber-500/15 text-amber-300">
-              <BarChart3 className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="truncate text-base font-bold text-slate-100">
-                Analizador Táctico — {deckName || "Mazo sin título"}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {totalCards} cartas · Formato {format} · Probabilidades exactas + Simulador Goldfish
-              </p>
-            </div>
+        <header className="flex items-center justify-between gap-4 border-b border-[#23232A] bg-[#121215] px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-bold text-[#F4F4F6]">
+              Analizador Táctico — {deckName || "Mazo sin título"}
+            </h2>
+            <p className="font-mono text-[11px] text-[#71717A]">
+              {totalCards} cartas · {format} · Hipergeométrica + Simulador Goldfish
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar analizador"
-            className="rounded-lg border border-slate-700 bg-slate-800/80 p-2 text-slate-300 transition hover:border-slate-500 hover:text-white"
+            className="rounded-md border border-[#23232A] bg-[#19191E] p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:border-[#34343E] hover:text-[#F4F4F6]"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
         {/* Tabs */}
-        <nav className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 bg-slate-900/40 px-4 py-2">
+        <nav className="flex items-center gap-1 overflow-x-auto border-b border-[#23232A] bg-[#121215]/70 px-4 py-1.5">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -196,10 +191,10 @@ export function DeckAnalyzerModal({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                   active
-                    ? "border border-amber-500/40 bg-amber-500/15 text-amber-200"
-                    : "border border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                    ? "bg-[#19191E] text-[#E5A93B] ring-1 ring-inset ring-[#34343E]"
+                    : "text-[#A1A1AA] hover:bg-[#19191E]/60 hover:text-[#F4F4F6]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />

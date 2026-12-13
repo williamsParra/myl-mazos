@@ -94,7 +94,7 @@ function DiagnosticCard({
   const Icon = s.icon;
 
   return (
-    <div className={`rounded-xl border p-3.5 ${s.border}`}>
+    <div className={`rounded-md border p-3.5 ${s.border}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-slate-200" />
@@ -111,7 +111,7 @@ function DiagnosticCard({
           </div>
         </div>
         {item.metric && (
-          <div className="shrink-0 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-right">
+          <div className="shrink-0 rounded-lg border border-[#34343E] bg-[#121215] px-2.5 py-1 text-right">
             <div className="text-sm font-bold text-slate-100">
               {item.metric.value} <span className="text-xs font-normal text-slate-400">{item.metric.unit}</span>
             </div>
@@ -130,7 +130,7 @@ function DiagnosticCard({
               key={c.cardId}
               type="button"
               onClick={() => onSelectCardById(c.cardId)}
-              className="rounded-md border border-slate-700 bg-slate-900/80 px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
+              className="rounded-md border border-[#34343E] bg-[#19191E] px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
             >
               {c.quantity}× {c.name}
               {c.cost !== null ? ` (${c.cost})` : ""}
@@ -180,7 +180,7 @@ export function AnalyticsOverviewTab({
   return (
     <div className="space-y-6">
       {/* Banner de resumen matemático */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -208,7 +208,7 @@ export function AnalyticsOverviewTab({
             </span>
           </div>
         </div>
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#222228]">
           <div
             className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 transition-all"
             style={{ width: `${passRatio}%` }}
@@ -226,7 +226,7 @@ export function AnalyticsOverviewTab({
           {kpis.map((k) => (
             <div
               key={k.label}
-              className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3"
+              className="rounded-md border border-[#23232A] bg-[#121215] p-3"
             >
               <div className="text-[11px] font-medium text-slate-400">{k.label}</div>
               <div className={`mt-1 text-2xl font-bold tracking-tight ${k.tone}`}>{k.value}</div>
@@ -237,7 +237,7 @@ export function AnalyticsOverviewTab({
       </div>
 
       {/* Checklist de balance */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+      <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <h3 className="text-sm font-semibold text-slate-100">Checklist Matemático de Consistencia</h3>
         <p className="mt-0.5 text-xs text-slate-400">
           Cada parámetro se calcula con probabilidad hipergeométrica exacta, programación dinámica de oro por turno o simulación Monte Carlo.
@@ -245,7 +245,7 @@ export function AnalyticsOverviewTab({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
                 <th className="py-2 pr-3">Métrica</th>
                 <th className="py-2 pr-3 text-right">Actual</th>
                 <th className="py-2 pr-3 text-right">Objetivo</th>
@@ -253,9 +253,9 @@ export function AnalyticsOverviewTab({
                 <th className="py-2">Detalle</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-[#23232A]/80">
               {balance.items.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-800/30">
+                <tr key={item.id} className="hover:bg-[#19191E]/60">
                   <td className="py-2.5 pr-3 font-medium text-slate-200">{item.label}</td>
                   <td className="py-2.5 pr-3 text-right font-mono font-semibold text-slate-100">
                     {item.value}
@@ -282,7 +282,7 @@ export function AnalyticsOverviewTab({
           Diagnósticos Basados en Reglas ({sortedDiagnostics.length})
         </div>
         {sortedDiagnostics.length === 0 ? (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 text-xs text-emerald-200">
+          <div className="rounded-md border border-emerald-500/30 bg-emerald-950/20 p-4 text-xs text-emerald-200">
             No se detectaron problemas estructurales ni cartas sin soporte en esta lista.
           </div>
         ) : (

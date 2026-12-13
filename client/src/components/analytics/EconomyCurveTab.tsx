@@ -89,7 +89,7 @@ export function EconomyCurveTab({
       {/* Fila superior: Curva apilada + Mano inicial exacta */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Curva de Coste */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
@@ -114,7 +114,7 @@ export function EconomyCurveTab({
                   </span>
                   <div className="flex h-32 w-full items-end justify-center">
                     <div
-                      className="flex w-full max-w-[40px] flex-col-reverse overflow-hidden rounded-t-md bg-slate-800"
+                      className="flex w-full max-w-[40px] flex-col-reverse overflow-hidden rounded-t-md bg-[#222228]"
                       style={{ height: `${Math.max(row.total > 0 ? 6 : 0, totalH)}%` }}
                       title={`Coste ${row.label}: ${row.aliado} aliados, ${row.talisman} talismanes, ${row.arma} armas, ${row.totem} tótems`}
                     >
@@ -149,7 +149,7 @@ export function EconomyCurveTab({
         </div>
 
         {/* Distribución de oros en mano inicial de 8 */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <Coins className="h-3.5 w-3.5 text-amber-400" />
@@ -161,15 +161,15 @@ export function EconomyCurveTab({
           </div>
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl border border-rose-500/30 bg-rose-950/25 p-2">
+            <div className="rounded-md border border-rose-500/30 bg-rose-950/25 p-2">
               <div className="text-base font-bold text-rose-300">{pct(economy.openingHand.pScrew)}</div>
               <div className="text-[10px] text-slate-400">Screw (0–1 oro)</div>
             </div>
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-2">
+            <div className="rounded-md border border-emerald-500/30 bg-emerald-950/25 p-2">
               <div className="text-base font-bold text-emerald-300">{pct(economy.openingHand.pIdeal)}</div>
               <div className="text-[10px] text-slate-400">Ideal (2–4 oros)</div>
             </div>
-            <div className="rounded-xl border border-amber-500/30 bg-amber-950/25 p-2">
+            <div className="rounded-md border border-amber-500/30 bg-amber-950/25 p-2">
               <div className="text-base font-bold text-amber-300">{pct(economy.openingHand.pFlood)}</div>
               <div className="text-[10px] text-slate-400">Flood (5+ oros)</div>
             </div>
@@ -189,7 +189,7 @@ export function EconomyCurveTab({
                 return (
                   <div key={d.gold} className="flex items-center gap-2 text-xs">
                     <span className="w-14 font-mono text-slate-300">{d.gold} oros</span>
-                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#222228]">
                       <div className={`h-full rounded-full ${color}`} style={{ width: `${barW}%` }} />
                     </div>
                     <span className="w-12 text-right font-mono text-slate-200">
@@ -203,7 +203,7 @@ export function EconomyCurveTab({
       </div>
 
       {/* Tabla de Oro Esperado y Aliado Jugable por Turno (DP exacto) */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+      <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <h3 className="text-sm font-semibold text-slate-100">
           Curva de Oro en Juego por Turno (Programación Dinámica Exacta)
         </h3>
@@ -213,7 +213,7 @@ export function EconomyCurveTab({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
                 <th className="py-2 pr-3">Turno</th>
                 <th className="py-2 pr-3 text-right">Cartas vistas</th>
                 <th className="py-2 pr-3 text-right">Oro esperado</th>
@@ -224,13 +224,13 @@ export function EconomyCurveTab({
                 <th className="py-2 text-right">P(Aliado jugable)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70 font-mono">
+            <tbody className="divide-y divide-[#23232A]/80 font-mono">
               {economy.goldByTurn.slice(0, 8).map((row) => {
                 const pGold = (g: number) =>
                   row.pAtLeastGold.find((x) => x.gold === g)?.probability ?? 0;
                 const pAlly = combat.pPlayableAllyByTurn[row.turn - 1]?.probability ?? 0;
                 return (
-                  <tr key={row.turn} className="hover:bg-slate-800/30">
+                  <tr key={row.turn} className="hover:bg-[#19191E]/60">
                     <td className="py-2 pr-3 font-semibold text-slate-200">T{row.turn}</td>
                     <td className="py-2 pr-3 text-right text-slate-400">{row.cardsSeen}</td>
                     <td className="py-2 pr-3 text-right font-semibold text-amber-300">
@@ -250,7 +250,7 @@ export function EconomyCurveTab({
       </div>
 
       {/* Tabla On-Curve por carta */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+      <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-slate-100">
@@ -271,7 +271,7 @@ export function EconomyCurveTab({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
                 <th className="py-2 pr-3">Carta</th>
                 <th className="py-2 pr-3 text-right">Coste</th>
                 <th className="py-2 pr-3 text-right">Turno mín.</th>
@@ -280,13 +280,13 @@ export function EconomyCurveTab({
                 <th className="py-2 text-right">P(oro + carta en mano)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-[#23232A]/80">
               {economy.onCurve.map((row) => {
                 const isRisk = row.pOnCurvePlus2 < 0.5;
                 return (
                   <tr
                     key={row.card.cardId}
-                    className={isRisk ? "bg-rose-950/20 hover:bg-rose-950/35" : "hover:bg-slate-800/30"}
+                    className={isRisk ? "bg-rose-950/20 hover:bg-rose-950/35" : "hover:bg-[#19191E]/60"}
                   >
                     <td className="py-2 pr-3">
                       <button
@@ -333,7 +333,7 @@ export function EconomyCurveTab({
       </div>
 
       {/* Calculadora Hipergeométrica Interactiva */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+      <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-amber-400" />
@@ -346,7 +346,7 @@ export function EconomyCurveTab({
               </p>
             </div>
           </div>
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-right">
+          <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-right">
             <div className="text-2xl font-bold font-mono text-amber-300">{pct(calcProb)}</div>
             <div className="text-[11px] text-slate-300">
               P(≥{minCopies} de {selectedCopies} copias en {cardsSeenCalc} cartas vistas)
@@ -360,7 +360,7 @@ export function EconomyCurveTab({
             <select
               value={targetTurn}
               onChange={(e) => setTargetTurn(Number(e.target.value))}
-              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-slate-100"
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((t) => (
                 <option key={t} value={t}>
@@ -374,7 +374,7 @@ export function EconomyCurveTab({
             <select
               value={minCopies}
               onChange={(e) => setMinCopies(Number(e.target.value))}
-              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-slate-100"
             >
               {[1, 2, 3, 4].map((k) => (
                 <option key={k} value={k}>
@@ -405,7 +405,7 @@ export function EconomyCurveTab({
                 className={`rounded-md border px-2 py-1 text-[11px] transition ${
                   active
                     ? "border-amber-400 bg-amber-500/20 font-semibold text-amber-200"
-                    : "border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-600"
+                    : "border-[#23232A] bg-[#0B0B0D] text-slate-300 hover:border-slate-600"
                 }`}
               >
                 {e.quantity}× {e.card.name}

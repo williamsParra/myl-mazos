@@ -8,7 +8,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Swords,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -346,78 +345,6 @@ export function App() {
     setDeckEntries([]);
   }, []);
 
-  const handleCreateNewDeckAndBuild = useCallback(() => {
-    handleNewDeck();
-    setActiveNavTab("catalog");
-  }, [handleNewDeck]);
-
-  const handleEditDeckInCatalog = useCallback(
-    async (id: string) => {
-      setBusyDeckId(id);
-      try {
-        const ok = await handleSelectSavedDeck(id);
-        if (ok) setActiveNavTab("catalog");
-      } finally {
-        setBusyDeckId((prev) => (prev === id ? null : prev));
-      }
-    },
-    [handleSelectSavedDeck],
-  );
-
-  const handleAnalyzeSavedDeck = useCallback(
-    async (id: string) => {
-      if (id === activeDeckId && deckEntries.length > 0) {
-        setAnalyzerOpen(true);
-        return;
-      }
-      setBusyDeckId(id);
-      try {
-        const ok = await handleSelectSavedDeck(id);
-        if (ok) setAnalyzerOpen(true);
-      } finally {
-        setBusyDeckId((prev) => (prev === id ? null : prev));
-      }
-    },
-    [activeDeckId, deckEntries.length, handleSelectSavedDeck],
-  );
-
-  const handleQuickUpdateDeckMeta = useCallback(
-    async (
-      id: string,
-      patch: { name: string; description: string; format: DeckFormatMode },
-    ) => {
-      setBusyDeckId(id);
-      try {
-        const detail = await mylApi.getDeck(id);
-        const saved = await mylApi.updateDeck(id, {
-          name: patch.name,
-          description: patch.description,
-          format: patch.format,
-          cards: detail.cards.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
-        });
-        if (activeDeckId === id) {
-          setDeckName(saved.name);
-          setDeckDescription(saved.description);
-          setFormat(
-            saved.format === "libre" || saved.format === "racial-libre"
-              ? saved.format
-              : "racial-edicion",
-          );
-          setValidation(saved.validation);
-          setStats(saved.stats);
-        }
-        const updatedList = await mylApi.listDecks();
-        setSavedDecks(updatedList);
-        showToast("ok", `Mazo "${saved.name}" actualizado.`);
-      } catch (err) {
-        showToast("error", err instanceof Error ? err.message : "No se pudo actualizar el mazo");
-      } finally {
-        setBusyDeckId((prev) => (prev === id ? null : prev));
-      }
-    },
-    [activeDeckId, showToast],
-  );
-
   const handleDuplicateDeck = useCallback(
     async (id: string) => {
       setBusyDeckId(id);
@@ -624,51 +551,45 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.09),_transparent_50%)] bg-slate-950 text-slate-100">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400">
-              <Swords className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="font-display text-lg font-bold tracking-wide text-amber-300 sm:text-xl">
-                Primer Bloque · Deckbuilder
-              </h1>
-              <p className="text-xs text-slate-400">
-                Espada Sagrada · Helénica · Hijos de Daana · Dominios de Ra · Actualizado Dic 2026
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#0B0B0D] text-[#F4F4F6]">
+      {/* Header minimalista */}
+      <header className="sticky top-0 z-30 border-b border-[#23232A] bg-[#121215]">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <h1 className="font-display truncate text-base font-bold tracking-wide text-[#F4F4F6]">
+              MyL Primer Bloque
+            </h1>
+            <span className="hidden text-xs text-[#71717A] sm:inline">
+              · Constructor & Analítica
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             {meta?.banlistMeta && (
               <a
                 href={meta.banlistMeta.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200 transition hover:bg-rose-500/20 xl:inline-flex"
+                className="hidden items-center gap-1.5 rounded-md border border-[#23232A] bg-[#19191E] px-2.5 py-1 text-[11px] font-mono text-[#A1A1AA] transition-colors duration-150 hover:border-[#34343E] hover:text-[#F4F4F6] xl:inline-flex"
               >
-                <ShieldCheck className="h-3.5 w-3.5 text-rose-400" />
-                TAR/DAR {banlistDateLabel} ({meta.banlistMeta.bannedCount} ban ·{" "}
-                {meta.banlistMeta.limited1Count} x1 · {meta.banlistMeta.limited2Count} x2)
+                <ShieldCheck className="h-3.5 w-3.5 text-[#71717A]" />
+                TAR/DAR {banlistDateLabel}
               </a>
             )}
             {meta && (
-              <span className="hidden items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 md:inline-flex">
-                <Database className="h-3.5 w-3.5 text-amber-400" />
-                {meta.editions.reduce((s, e) => s + e.cardCount, 0)} cartas canónicas
+              <span className="hidden items-center gap-1.5 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2.5 py-1 font-mono text-[11px] text-[#A1A1AA] md:inline-flex">
+                <Database className="h-3 w-3 text-[#71717A]" />
+                {meta.editions.reduce((s, e) => s + e.cardCount, 0)} cartas
               </span>
             )}
             <button
               type="button"
               onClick={handleSyncCatalog}
               disabled={syncing}
-              className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#23232A] bg-[#19191E] px-2.5 py-1.5 text-xs font-medium text-[#F4F4F6] transition-colors duration-150 hover:border-[#E5A93B] hover:text-[#E5A93B] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Sincronizando..." : "Sincronizar Catálogo & TAR"}
+              {syncing ? "Sincronizando…" : "Sincronizar"}
             </button>
           </div>
         </div>
@@ -691,7 +612,7 @@ export function App() {
       )}
 
       {/* Main layout con menú lateral izquierdo */}
-      <div className="flex min-h-[calc(100vh-65px)] flex-col lg:flex-row">
+      <div className="flex min-h-[calc(100vh-57px)] flex-col lg:flex-row">
         <AppNavSidebar
           activeTab={activeNavTab}
           collapsed={navCollapsed}
@@ -703,7 +624,10 @@ export function App() {
           activeDeckSaved={activeDeckId !== null}
           onSelectTab={setActiveNavTab}
           onToggleCollapse={() => setNavCollapsed((v) => !v)}
-          onNewDeck={handleCreateNewDeckAndBuild}
+          onNewDeck={() => {
+            handleNewDeck();
+            setActiveNavTab("decks");
+          }}
           onOpenAnalyzer={() => setAnalyzerOpen(true)}
         />
 
@@ -716,21 +640,27 @@ export function App() {
               activeDeckId={activeDeckId}
               activeDeckName={deckName}
               activeDeckFormat={format}
-              activeDeckCardCount={activeDeckCardCount}
+              activeDeckEntries={deckEntries}
+              deckQuantities={deckQuantities}
+              validation={validation}
+              stats={stats}
+              meta={meta}
+              savingDeck={savingDeck}
               busyDeckId={busyDeckId}
               onRetryLoad={() => void loadMetaAndDecks()}
-              onCreateNewDeck={handleCreateNewDeckAndBuild}
-              onOpenImport={() => setIoModalMode("import")}
-              onEditDeck={(id) => void handleEditDeckInCatalog(id)}
-              onAnalyzeDeck={(id) => void handleAnalyzeSavedDeck(id)}
-              onAnalyzeActiveDeck={() => setAnalyzerOpen(true)}
-              onContinueActiveDeck={() => setActiveNavTab("catalog")}
+              onSelectDeck={(id) => void handleSelectSavedDeck(id)}
+              onCreateNewDeck={handleNewDeck}
+              onDeckNameChange={setDeckName}
+              onDeckFormatChange={setFormat}
+              onAddCard={handleAddCard}
+              onRemoveCard={handleRemoveCard}
               onSaveActiveDeck={() => void handleSaveDeck()}
+              onAnalyzeActiveDeck={() => setAnalyzerOpen(true)}
+              onOpenImport={() => setIoModalMode("import")}
               onInspectCard={setInspectedCard}
               onExportDeck={(name, cardsToExport) =>
                 void handleExportSpecificDeck(name, cardsToExport)
               }
-              onUpdateDeckMeta={handleQuickUpdateDeckMeta}
               onDuplicateDeck={handleDuplicateDeck}
               onDeleteDeck={handleDeleteSavedDeckById}
             />

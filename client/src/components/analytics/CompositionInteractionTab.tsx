@@ -33,7 +33,7 @@ function CardChips({
           key={c.cardId}
           type="button"
           onClick={() => onSelectCardById(c.cardId)}
-          className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
+          className="rounded-md border border-[#34343E] bg-[#121215] px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
         >
           {c.quantity}× {c.name}
           {c.cost !== null ? ` (${c.cost})` : ""}
@@ -56,7 +56,7 @@ function MetricRow({
   const barWidth = Math.min(100, Math.round(metric.pctOfDeck * 2.5));
 
   return (
-    <div className="rounded-xl border border-slate-800/90 bg-slate-900/50 p-3">
+    <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -88,7 +88,7 @@ function MetricRow({
         </div>
       </button>
 
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#222228]">
         <div
           className="h-full rounded-full bg-amber-400/80"
           style={{ width: `${barWidth}%` }}
@@ -96,7 +96,7 @@ function MetricRow({
       </div>
 
       {open && (
-        <div className="mt-2.5 border-t border-slate-800/80 pt-2.5">
+        <div className="mt-2.5 border-t border-[#23232A] pt-2.5">
           <CardChips cards={metric.cards} onSelectCardById={onSelectCardById} />
         </div>
       )}
@@ -124,7 +124,7 @@ export function CompositionInteractionTab({
     <div className="space-y-6">
       {/* Desglose por Tipo de Carta + Base de Oros */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
             <Layers className="h-3.5 w-3.5 text-amber-400" />
             Distribución por Tipo de Carta
@@ -139,7 +139,7 @@ export function CompositionInteractionTab({
                     <span className="text-amber-300">{pct(t.pInOpeningHand)}</span>
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#222228]">
                   <div
                     className="h-full rounded-full bg-sky-400/80"
                     style={{ width: `${Math.min(100, t.pctOfDeck)}%` }}
@@ -150,28 +150,28 @@ export function CompositionInteractionTab({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
             <Zap className="h-3.5 w-3.5 text-amber-400" />
             Auditoría de Base de Oros ({composition.gold.total})
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
               <div className="text-lg font-bold text-amber-300">{composition.gold.oroInicial}</div>
               <div className="text-[11px] text-slate-400">Oro Inicial</div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
               <div className="text-lg font-bold text-slate-100">{composition.gold.basic}</div>
               <div className="text-[11px] text-slate-400">Básicos</div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
               <div className="text-lg font-bold text-cyan-300">{composition.gold.withAbility}</div>
               <div className="text-[11px] text-slate-400">Con habilidad</div>
             </div>
           </div>
 
           {composition.gold.deadAbilityGolds.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/25 p-3">
+            <div className="mt-3 rounded-md border border-rose-500/40 bg-rose-950/25 p-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-200">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 Oros con habilidad sin soporte en el mazo
@@ -206,7 +206,7 @@ export function CompositionInteractionTab({
             type="checkbox"
             checked={onlyNonZero}
             onChange={(e) => setOnlyNonZero(e.target.checked)}
-            className="rounded border-slate-700 bg-slate-900 accent-amber-400"
+            className="rounded border-[#34343E] bg-[#121215] accent-amber-400"
           />
           Ocultar categorías en 0
         </label>
@@ -222,7 +222,7 @@ export function CompositionInteractionTab({
                   ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
                   : spd === "vigilia"
                     ? "border-sky-500/35 bg-sky-500/15 text-sky-200"
-                    : "border-slate-600 bg-slate-800 text-slate-300"
+                    : "border-slate-600 bg-[#222228] text-slate-300"
               }`}
             >
               {spd}: {count}
@@ -261,7 +261,7 @@ export function CompositionInteractionTab({
       </div>
 
       {composition.unclassified.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+        <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
           <div className="text-xs font-semibold text-slate-300">
             Cartas sin rol táctico clasificado ({composition.unclassified.length})
           </div>

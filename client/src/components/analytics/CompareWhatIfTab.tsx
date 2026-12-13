@@ -156,7 +156,7 @@ export function CompareWhatIfTab({
   return (
     <div className="space-y-5">
       {/* Selector de modo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#23232A] bg-[#121215] p-3.5">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -188,7 +188,7 @@ export function CompareWhatIfTab({
             <select
               value={selectedDeckId}
               onChange={(e) => setSelectedDeckId(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100"
+              className="rounded-lg border border-[#34343E] bg-[#0B0B0D] px-2.5 py-1.5 text-slate-100"
             >
               {savedDecks.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -202,7 +202,7 @@ export function CompareWhatIfTab({
 
       {/* Editor What-If */}
       {mode === "what-if" && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+        <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-slate-100">
@@ -220,7 +220,7 @@ export function CompareWhatIfTab({
                   for (const e of currentEntries) reset.set(e.card.id, e.quantity);
                   setWhatIfQty(reset);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#34343E] bg-[#222228] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Restaurar
               </button>
@@ -245,7 +245,7 @@ export function CompareWhatIfTab({
                   className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs ${
                     diff !== 0
                       ? "border-amber-500/40 bg-amber-950/20"
-                      : "border-slate-800 bg-slate-950/60"
+                      : "border-[#23232A] bg-[#0B0B0D]"
                   }`}
                 >
                   <span className="truncate pr-2 text-slate-200">{e.card.name}</span>
@@ -253,7 +253,7 @@ export function CompareWhatIfTab({
                     <button
                       type="button"
                       onClick={() => adjustWhatIf(e.card.id, -1, e.card.maxCopies || 3)}
-                      className="rounded border border-slate-700 p-0.5 text-slate-300 hover:border-rose-400"
+                      className="rounded border border-[#34343E] p-0.5 text-slate-300 hover:border-rose-400"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
@@ -261,7 +261,7 @@ export function CompareWhatIfTab({
                     <button
                       type="button"
                       onClick={() => adjustWhatIf(e.card.id, 1, e.card.maxCopies || 3)}
-                      className="rounded border border-slate-700 p-0.5 text-slate-300 hover:border-emerald-400"
+                      className="rounded border border-[#34343E] p-0.5 text-slate-300 hover:border-emerald-400"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -274,13 +274,13 @@ export function CompareWhatIfTab({
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
+        <div className="rounded-md border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-xs text-slate-400">
+        <div className="rounded-md border border-[#23232A] bg-[#121215] p-6 text-center text-xs text-slate-400">
           Calculando métricas y simulación comparativa…
         </div>
       )}
@@ -288,7 +288,7 @@ export function CompareWhatIfTab({
       {!loading && comparison && (
         <div className="space-y-5">
           {/* Tabla de deltas */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+          <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-100">
                 Comparativa Directa: <span className="text-sky-300">{comparison.a.deck.name ?? "Mazo A"}</span> vs{" "}
@@ -300,7 +300,7 @@ export function CompareWhatIfTab({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
                     <th className="py-2 pr-3">Métrica</th>
                     <th className="py-2 pr-3 text-right text-sky-300">
                       {comparison.a.deck.name ?? "A"}
@@ -311,13 +311,13 @@ export function CompareWhatIfTab({
                     <th className="py-2 text-right">Diferencia (B−A)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#23232A]/80">
                   {comparison.deltas.map((d) => {
                     const fmt = formatDelta(d);
                     const Icon = fmt.Icon;
                     const suffix = d.unit === "%" ? "%" : "";
                     return (
-                      <tr key={d.key} className="hover:bg-slate-800/30">
+                      <tr key={d.key} className="hover:bg-[#19191E]/60">
                         <td className="py-2 pr-3 font-medium text-slate-200">{d.label}</td>
                         <td className="py-2 pr-3 text-right font-mono text-slate-300">
                           {d.a}
@@ -343,7 +343,7 @@ export function CompareWhatIfTab({
 
           {/* Diff de cartas */}
           <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+            <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
               <div className="text-xs font-semibold text-sky-300">
                 Solo en {comparison.a.deck.name ?? "A"} ({comparison.cardDiff.onlyInA.length})
               </div>
@@ -360,7 +360,7 @@ export function CompareWhatIfTab({
               </ul>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+            <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
               <div className="text-xs font-semibold text-amber-300">
                 Solo en {comparison.b.deck.name ?? "B"} ({comparison.cardDiff.onlyInB.length})
               </div>
@@ -377,7 +377,7 @@ export function CompareWhatIfTab({
               </ul>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+            <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
               <div className="text-xs font-semibold text-slate-200">
                 Cambios de copias ({comparison.cardDiff.quantityChanged.length})
               </div>
