@@ -17,7 +17,7 @@ import type {
   ZoneTag,
 } from "../types/domain.js";
 
-export const SEMANTICS_SCHEMA_VERSION = 7;
+export const SEMANTICS_SCHEMA_VERSION = 8;
 
 export interface SemanticCardInput {
   name: string;
@@ -135,7 +135,7 @@ const KNOWN_SUBTYPES: Array<{ label: string; pattern: RegExp }> = [
 const UNIQUE_NORM_REGEX = /(?:^|[.\n;!])\s*(?:carta\s+)?unica(?:\.|;|\n|$)/;
 
 const OWN_SACRIFICE_ALLY_REGEX =
-  /\b(?:destruir|destruye(?:s|ndo)?)\s+(?:este\s+u\s+otro\s+|otro\s+|un\s+|uno\s+de\s+tus\s+|una\s+|dos\s+|hasta\s+\w+\s+)?aliado(?:s)?(?:\s+(?:de\s+raza\s+\w+|\w+))?\s+que\s+control(?:es|as)|\bdestruye\s+(?:uno|un)\s+de\s+tus\s+aliados\b/;
+  /\b(?:destruir|destruye(?:s|ndo)?)\s+(?:este\s+u\s+otro\s+|otro\s+|un\s+|uno\s+de\s+tus\s+|una\s+|dos\s+|hasta\s+\w+\s+)?aliado(?:s)?(?:\s+(?:de\s+raza\s+\w+|\w+))?\s+que\s+control(?:es|as)|\bdestruye\s+(?:uno|un)\s+de\s+tus\s+aliados\b|\btus\s+aliados[^.]{0,55}puedes\s+destruirlos\b/;
 
 const OWN_SACRIFICE_OTHER_REGEX =
   /\b(?:destruir|destruye(?:s|ndo)?)\s+(?:un|uno|una|otro|otra|este|esta)?\s*(?:(?:arma|totem|oro|carta(?:s)?)\s+que\s+control(?:es|as)|(?:este\s+(?:aliado|oro|totem|arma)|esta\s+carta))/;
@@ -377,6 +377,17 @@ export function extractLeaveTriggerEvents(clauses: string[], normCardName: strin
     if (!condMatch) continue;
     const condBody = (condMatch[1] ?? condMatch[2] ?? "").trim();
 
+    // Descartar penalizaciones auto-negativas al morir (ej. Guerreros del Dragón: "Si es destruida, debes desterrarla.")
+    // pero preservar triggers con coste de auto-destierro que dan beneficio (ej. Grifo Sacro: "puedes desterrarlo para buscar...")
+    const afterCond = clause.slice(condMatch.index + condMatch[0].length);
+    const hasPositiveAfter =
+      /\b(?:roba|busca|destru|gana|pon|jueg|oponente|oro|baraja|recupera|sube|devuelv|anula|cancela)/.test(
+        afterCond,
+      );
+    if (/\b(?:debes\s+)?desterrarl[oa]\b/.test(afterCond) && !hasPositiveAfter) {
+      continue;
+    }
+
     if (/\bdestruid/.test(condBody)) events.add("destroy");
     if (/\bbarajad/.test(condBody)) events.add("shuffle");
     if (/\bdesterrad/.test(condBody)) events.add("exile");
@@ -387,12 +398,19 @@ export function extractLeaveTriggerEvents(clauses: string[], normCardName: strin
 }
 
 function extractScopeFromText(text: string): TargetScope {
+  // Evitar contaminar tipos buscados con el portador o el descuento en Oros
+  // (ej. Juramento Feérico: "Busca un Arma ... y juégala en un Aliado ... reduciendo su coste en 1 Oro")
+  const cleanedForTypes = text
+    .replace(/\b(?:en|a|sobre)\s+(?:un|una|el|al)\s+aliado(?:\s+portador)?(?:\s+que\s+controles)?\b/g, "")
+    .replace(/\b(?:reduciendo\s+(?:su\s+)?coste\s+en|cuesta(?:n)?)\s+\d+\s+oros?(?:\s+menos)?\b/g, "")
+    .replace(/\bgenera(?:r)?\s+\d+\s+oros?\b/g, "");
+
   const cardTypes = new Set<CardTypeScope>();
-  if (/\baliados?\b/.test(text)) cardTypes.add("aliado");
-  if (/\barmas?\b/.test(text)) cardTypes.add("arma");
-  if (/\btalism(?:an|anes)\b/.test(text)) cardTypes.add("talisman");
-  if (/\btotems?\b/.test(text)) cardTypes.add("totem");
-  if (/\boros?\b/.test(text) && !/\bgenera(?:r)?\s+\d+\s+oros?\b/.test(text)) {
+  if (/\baliados?\b/.test(cleanedForTypes)) cardTypes.add("aliado");
+  if (/\barmas?\b/.test(cleanedForTypes)) cardTypes.add("arma");
+  if (/\btalism(?:an|anes)\b/.test(cleanedForTypes)) cardTypes.add("talisman");
+  if (/\btotems?\b/.test(cleanedForTypes)) cardTypes.add("totem");
+  if (/\boros?\b/.test(cleanedForTypes)) {
     cardTypes.add("oro");
   }
   if (cardTypes.size === 0) cardTypes.add("any");
@@ -555,13 +573,13 @@ function extractRampSpecs(clauses: string[]): RampEffectSpec[] {
       continue;
     }
 
-    // 3. "cuesta(n) N oro(s) menos" / "reduce(n) el coste"
+    // 3. "cuesta(n) N oro(s) menos" / "reduce(n) el coste" / "reduciendo su coste en N oro(s)"
     const redMatch =
-      /\b(?:cuesta(?:n)?\s+(\d+)\s+oros?\s+menos|reduce(?:n)?\s+(?:en\s+(\d+)\s+)?el\s+coste)\b/.exec(
+      /\b(?:cuesta(?:n)?\s+(\d+)\s+oros?\s+menos|reduce(?:n)?\s+(?:en\s+(\d+)\s+)?el\s+coste|reduciendo\s+(?:su\s+)?coste\s+en\s+(\d+))\b/.exec(
         clause,
       );
     if (redMatch) {
-      const amount = Number.parseInt(redMatch[1] ?? redMatch[2] ?? "1", 10) || 1;
+      const amount = Number.parseInt(redMatch[1] ?? redMatch[2] ?? redMatch[3] ?? "1", 10) || 1;
       specs.push({
         amount,
         kind: "reduce_cost",
@@ -605,6 +623,9 @@ function extractSacrificeOutlets(clauses: string[], fromGraveyard: boolean): Sac
     if (OPPONENT_OPTIONAL_CLAUSE_REGEX.test(clause)) continue;
     if (/\boponente\b[^,]{0,25}\b(?:destru|destierr|baraj)/.test(clause)) continue;
 
+    const maxStrMatch = /\bfuerza\s+(\d+)\s+o\s+menos\b/.exec(clause);
+    const maxStrength = maxStrMatch ? Number.parseInt(maxStrMatch[1]!, 10) : null;
+
     if (OWN_SACRIFICE_ALLY_REGEX.test(clause)) {
       const prePara = clause.split(" para ")[0] ?? clause;
       outlets.push({
@@ -612,6 +633,7 @@ function extractSacrificeOutlets(clauses: string[], fromGraveyard: boolean): Sac
         targetType: "aliado",
         targetRaces: extractRacesFromText(prePara),
         fromGraveyard,
+        maxStrength,
       });
     } else if (OWN_EXILE_ALLY_REGEX.test(clause)) {
       const prePara = clause.split(" para ")[0] ?? clause;
@@ -620,6 +642,7 @@ function extractSacrificeOutlets(clauses: string[], fromGraveyard: boolean): Sac
         targetType: "aliado",
         targetRaces: extractRacesFromText(prePara),
         fromGraveyard,
+        maxStrength,
       });
     } else if (OWN_BOUNCE_ALLY_REGEX.test(clause)) {
       const prePara = clause.split(" para ")[0] ?? clause;
@@ -629,6 +652,7 @@ function extractSacrificeOutlets(clauses: string[], fromGraveyard: boolean): Sac
         targetType: "aliado",
         targetRaces: extractRacesFromText(prePara),
         fromGraveyard,
+        maxStrength,
       });
     }
   }
@@ -661,6 +685,23 @@ function extractDeckRestrictions(
     );
     for (const m of supportRaceMatches) {
       for (const r of extractRacesFromText(m[1] ?? "")) requiredRaces.add(r);
+    }
+
+    // 2b. Armas con restricción de portador ("su portador debe ser un Dragón", "si el portador es de raza Caballero" sin rama "si no es")
+    const bearerMustMatch = norm.matchAll(
+      /\b(?:el|su)\s+portador\s+debe\s+ser\s+(?:un\s+|una\s+|un\s+aliado\s+)?(?:de\s+raza\s+)?([a-z]+)/g,
+    );
+    for (const m of bearerMustMatch) {
+      for (const r of extractRacesFromText(m[1] ?? "")) requiredRaces.add(r);
+    }
+    const hasNonBearerFallback = /\bsi\s+(?:el|su)\s+portador\s+no\s+es\b/.test(norm);
+    if (!hasNonBearerFallback) {
+      const bearerCondMatch = norm.matchAll(
+        /\bsi\s+(?:el|su)\s+portador\s+es\s+(?:un\s+|una\s+|un\s+aliado\s+)?(?:de\s+raza\s+)?([a-z]+)/g,
+      );
+      for (const m of bearerCondMatch) {
+        for (const r of extractRacesFromText(m[1] ?? "")) requiredRaces.add(r);
+      }
     }
   }
 
@@ -814,12 +855,16 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   // 1. KEYWORDS Y ZONAS
   // =========================================================================
   let grantsUnblockable = false;
-  if (/\bimbloqueable\b/.test(norm)) {
+  if (
+    /\bimbloqueable\b/.test(norm) ||
+    /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm)
+  ) {
     if (
       card.typeSlug !== "aliado" ||
       /\b(?:otro\s+aliado|un\s+aliado|tus\s+(?:demas\s+)?aliados?|hasta\s+dos\s+aliados?)[^.]*?\bimbloqueable/.test(
         norm,
-      )
+      ) ||
+      /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm)
     ) {
       grantsUnblockable = true;
     } else {
@@ -890,11 +935,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   if (OWN_EXILE_ALLY_REGEX.test(norm)) activationCosts.add("exile_ally_own");
   if (OWN_BOUNCE_ALLY_REGEX.test(norm)) activationCosts.add("bounce_ally_own");
   if (EXILE_OWN_GRAVEYARD_REGEX.test(norm)) activationCosts.add("exile_graveyard");
-  if (
-    /\bbota(?:r)?\s+(?:\d+|un|una|dos|tres|cuatro)\s+carta(?:s)?\s+de\s+tu\s+mazo\b|\bdesterrar\s+la\s+primera\s+carta\s+de\s+tu\s+mazo\b/.test(
-      norm,
-    )
-  ) {
+  if (/\bbota(?:r)?\s+(?:\d+|un|una|dos|tres|cuatro)\s+carta(?:s)?\s+de\s+tu\s+mazo\b/.test(norm)) {
     activationCosts.add("self_mill");
   }
   if (SELF_SHUFFLE_REGEX.test(norm)) activationCosts.add("shuffle_self");
@@ -1050,7 +1091,7 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
       /\b(?:gana(?:n|r)?|gane(?:n)?)\s+(?:\d+|un|una|dos|tres|x)\s+(?:a\s+la\s+fuerza|de\s+fuerza)\b/.test(
         clause,
       ) ||
-      /\+\d+\s+(?:a\s+la\s+)?fuerza\b/.test(clause) ||
+      /\+\s*\d+\s+(?:a\s+la\s+)?fuerza\b/.test(clause) ||
       /\baumenta(?:n|r)?\s+(?:su\s+)?fuerza\b/.test(clause)
     ) {
       roles.add("buff");

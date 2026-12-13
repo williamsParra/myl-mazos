@@ -78,6 +78,7 @@ export interface SacrificeOutletSpec {
   targetType: CardTypeScope;
   targetRaces: string[];
   fromGraveyard: boolean;
+  maxStrength?: number | null;
 }
 
 export interface RecursionOrTutorSpec {

@@ -3,6 +3,7 @@ import {
   KEYWORD_MERCENARIO_FLAG,
   UNIQUE_MAX_COPIES,
   UNLIMITED_MAX_COPIES,
+  normalizeCardName,
 } from "./cardClassifier.js";
 import { resolveCardSemanticsWithCache } from "./cardSemanticsCache.js";
 import { FUNCTIONAL_ROLE_META, SEMANTICS_SCHEMA_VERSION } from "./cardSemanticsParser.js";
@@ -179,6 +180,106 @@ function hasSelfDestructSideEffect(sem: CardSemantics): AtomicSideEffect | null 
   return null;
 }
 
+function isEphemeralAlly(sem: CardSemantics): boolean {
+  for (const ab of sem.abilities ?? []) {
+    for (const se of ab.sideEffects) {
+      if (
+        se.appliesTo === "self" &&
+        (se.kind === "forced_exile_end_turn" ||
+          se.kind === "forced_destroy_end_turn" ||
+          se.kind === "forced_shuffle_end_turn")
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isImmuneToTalismans(card: CardDTO): boolean {
+  const norm = normalizeCardName(card.ability);
+  return /\bno\s+puede\s+ser\s+afectad[oa]\s+por\s+talismanes\b/.test(norm);
+}
+
+function affectsOpponentBlocker(card: CardDTO): boolean {
+  const norm = normalizeCardName(card.ability);
+  return /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm);
+}
+
+function isBlockerOnlyBuff(card: CardDTO): boolean {
+  const norm = normalizeCardName(card.ability);
+  return /\bdeclarad[oa]s?\s+bloqueador(?:es)?\b/.test(norm) && !/\batacante\b/.test(norm);
+}
+
+function rescuesFromEndTurnExile(enabler: CardDTO, attackerSem: CardSemantics): boolean {
+  const selfExilesEndTurn = (attackerSem.abilities ?? []).some((ab) =>
+    ab.sideEffects.some((se) => se.appliesTo === "self" && se.kind === "forced_exile_end_turn"),
+  );
+  if (!selfExilesEndTurn) return false;
+  const norm = normalizeCardName(enabler.ability);
+  // Ej. Torre de Campaña: "Después de atacar, este aliado es barajado en el Mazo Castillo" -> salva a Dragón Demonio del destierro en Fase Final
+  return /\bdespues\s+de\s+atacar\b[^.]*?\bbarajad[oa]\b/.test(norm);
+}
+
+function isMinorFlatBuff(card: CardDTO): boolean {
+  const norm = normalizeCardName(card.ability);
+  return (
+    /\bgane\s+\+?1\s+a\s+la\s+fuerza\b/.test(norm) &&
+    !/\bpor\s+cada\b/.test(norm) &&
+    !/\+\s*[2-9]\b|\bgan[ae]\s+[2-9]\b/.test(norm)
+  );
+}
+function isSustainedOrPermanentWeapon(card: CardDTO, sem: CardSemantics): boolean {
+  if (card.typeSlug !== "arma") return false;
+  const norm = normalizeCardName(card.ability);
+  if (/\bpermanentemente\b/.test(norm)) return true;
+  if ((sem.rampSpecs ?? []).some((rs) => rs.kind === "generate_gold")) return true;
+  return false;
+}
+
+function isControlledGraveyardFuel(card: CardDTO, sem: CardSemantics, payCard: CardDTO): boolean {
+  if (sem.activationCosts.includes("discard_hand")) return true;
+  const norm = normalizeCardName(card.ability);
+  // Entomb dirigido: busca en tu Mazo Castillo y ponla en tu Cementerio (ej. Melchor -> solo Arma)
+  const entombMatch = /\bbusca(?:r)?\s+(?:un|una)\s+(arma|aliado|totem|talisman|oro|carta)\b[^.]*?\bpon(?:er)?(?:la|lo)?\s+en\s+tu\s+cementerio\b/.exec(
+    norm,
+  );
+  if (entombMatch) {
+    const kind = entombMatch[1]!;
+    if (kind === "carta" || kind === payCard.typeSlug) return true;
+  }
+  return false;
+}
+
+function wipesPartnerAllyOnEnter(bigCard: CardDTO, partner: CardDTO, partnerSem: CardSemantics): boolean {
+  if (partner.typeSlug !== "aliado") return false;
+  const norm = normalizeCardName(bigCard.ability);
+
+  // Destierro masivo de aliados (ej. Ma Arrat An-Numan: "Destierra todos los aliados en juego")
+  if (/\bdestierra\s+todos\s+los\s+aliados\b/.test(norm)) {
+    const triggersExile =
+      (partnerSem.leaveTriggerEvents ?? []).includes("exile") ||
+      (partnerSem.leaveTriggerEvents ?? []).includes("leave_any");
+    return !triggersExile;
+  }
+
+  // Destrucción masiva de aliados por fuerza (ej. Dragón Nival: "destruidos todos los Aliados de fuerza 2 o menos")
+  const strWipe = /\bdestruid[oa]s?\s+todos\s+los\s+aliados\s+de\s+fuerza\s+(\d+)\s+o\s+menos\b/.exec(
+    norm,
+  );
+  if (strWipe && partner.damage !== null) {
+    const maxStr = Number.parseInt(strWipe[1]!, 10);
+    if (partner.damage <= maxStr) {
+      const triggersDestroy =
+        (partnerSem.leaveTriggerEvents ?? []).includes("destroy") ||
+        (partnerSem.leaveTriggerEvents ?? []).includes("leave_any");
+      return !triggersDestroy;
+    }
+  }
+
+  return false;
+}
+
 function findPlayEffectWithTarget(
   sem: CardSemantics,
   actions: Array<AtomicAbilityEffect["action"]>,
@@ -214,6 +315,13 @@ function findMatchingSacrificeOutlet(
   for (const out of outlets) {
     if (out.targetType !== "any" && out.targetType !== target.typeSlug) continue;
     if (out.targetRaces.length > 0 && !out.targetRaces.includes(target.raceSlug)) continue;
+    if (
+      out.maxStrength !== undefined &&
+      out.maxStrength !== null &&
+      (target.damage === null || target.damage > out.maxStrength)
+    ) {
+      continue;
+    }
     const eventMatches =
       targetLeaveEvents.includes("leave_any") || targetLeaveEvents.includes(out.action);
     if (!eventMatches) continue;
@@ -470,6 +578,28 @@ export function evaluateCardPair(
     if (!enablerSem.grantsUnblockable) return null;
     if (attackerSem.keywords.includes("imbloqueable")) return null;
     if (hasSelfDestructSideEffect(attackerSem)) return null;
+    if (!isRestrictionCompatibleWithAlly(enablerSem, attacker)) return null;
+
+    // Respetar inmunidad a Talismanes (ej. Dragón Demonio no puede ser afectado por Cruzadas, pero sí aprovecha Hechizo de Niebla sobre el bloqueador rival)
+    if (
+      enabler.typeSlug === "talisman" &&
+      isImmuneToTalismans(attacker) &&
+      !affectsOpponentBlocker(enabler)
+    ) {
+      return null;
+    }
+
+    // Para aliados efímeros que se van al final del turno (ej. Dragón Demonio), descartar evasión cara (coste >= 3 como Ballesta Franca o Cruzadas),
+    // EXCEPTO si además salva al aliado del destierro en Fase Final (ej. Torre de Campaña baraja después de atacar)
+    const rescuesExile = rescuesFromEndTurnExile(enabler, attackerSem);
+    if (
+      isEphemeralAlly(attackerSem) &&
+      !rescuesExile &&
+      (enabler.typeSlug === "arma" || enabler.typeSlug === "talisman") &&
+      (enabler.cost ?? 0) >= 3
+    ) {
+      return null;
+    }
 
     const attackEngineAbility = (attackerSem.abilities ?? []).find(
       (a) =>
@@ -506,11 +636,14 @@ export function evaluateCardPair(
 
     // Si no es motor de ataque pero tiene alta fuerza (≥ 5), sigue siendo un buen combo de Combate y Evasión (ej. Dragón Demonio / Vouivre)
     if ((attacker.damage ?? 0) >= 5) {
+      const rescueNote = rescuesExile
+        ? " y además lo baraja después de atacar evitando que sea desterrado en Fase Final"
+        : "";
       return {
-        points: 32,
+        points: 32 + (rescuesExile ? 12 : 0),
         category: "Combate y Evasión",
         signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
-        explanation: `${enabler.name} otorga Imbloqueable a ${attacker.name} (Fuerza ${attacker.damage}) para conectar daño directo al Mazo Castillo rival.`,
+        explanation: `${enabler.name} otorga Imbloqueable a ${attacker.name} (Fuerza ${attacker.damage}) para conectar daño directo al Mazo Castillo rival${rescueNote}.`,
       };
     }
 
@@ -556,19 +689,19 @@ export function evaluateCardPair(
   });
 
   // =========================================================================
-  // PATRÓN 5: MOTOR DE CEMENTERIO (Descarte / Auto-Mill → Payoff desde Cementerio)
+  // PATRÓN 5: MOTOR DE CEMENTERIO (Descarte controlado / Entomb → Payoff desde Cementerio)
   // Incluye bonus especial para Excalibur (fuerza = coste descartado) + Lady Calvaur (C:7 -> +7 fuerza + lista en Cementerio)
+  // Excluye mill aleatorio simétrico (ej. Producir Terremoto) y falsos mill al oponente
   // =========================================================================
   registerBestDirection((fuelCard, fuelSem, payCard, paySem) => {
-    const isRealFuel =
-      fuelSem.roles.includes("self_mill_discard") ||
-      fuelSem.activationCosts.includes("discard_hand") ||
-      fuelSem.activationCosts.includes("self_mill");
     const isRealPayoff =
       paySem.keywords.includes("exhumar_cementerio") ||
       paySem.activationCosts.includes("exile_graveyard");
 
-    if (!isRealFuel || !isRealPayoff) return null;
+    if (!isRealPayoff) return null;
+
+    const isControlled = isControlledGraveyardFuel(fuelCard, fuelSem, payCard);
+    if (!isControlled) return null;
 
     const scalesWithDiscardedCost = (fuelSem.abilities ?? []).some((a) =>
       a.effects.some((e) => e.scalesWith === "per_discarded_cost"),
@@ -718,6 +851,21 @@ export function evaluateCardPair(
 
     if (matchedSpec.kind === "play_free") return null;
 
+    // No emparejar aliados que solo rampean condicionalmente al morir/salir (ej. Draig Ifanc)
+    // con cartas caras genéricas al azar (Siroco, Ma Arrat An-Numan, Totem de Hobgoblin)
+    if (
+      rampCard.typeSlug === "aliado" &&
+      (rampSem.leaveTriggerEvents?.length ?? 0) > 0 &&
+      matchedSpec.kind === "put_gold_in_play"
+    ) {
+      return null;
+    }
+
+    // Anti-sinergia: si el finisher al entrar destruye o destierra al propio acelerador (ej. Dragón Nival F<=2 vs Dragón Cobrizo F2)
+    if (wipesPartnerAllyOnEnter(bigCard, rampCard, rampSem)) {
+      return null;
+    }
+
     const isSpecializedScope =
       !matchedSpec.scope.cardTypes.includes("any") ||
       matchedSpec.scope.races.length > 0 ||
@@ -776,6 +924,20 @@ export function evaluateCardPair(
   // =========================================================================
   registerBestDirection((buffCard, buffSem, allyCard, allySem) => {
     if (allyCard.typeSlug !== "aliado") return null;
+    if (!isRestrictionCompatibleWithAlly(buffSem, allyCard)) return null;
+    if (isBlockerOnlyBuff(buffCard)) return null;
+    if (buffCard.typeSlug === "talisman" && isImmuneToTalismans(allyCard)) return null;
+
+    // Un buff menor de +1 genérico (ej. Tótem del Lobo) no es sinergia destacada con finishers caros (coste >= 5 como Lady Calvaur)
+    if (isMinorFlatBuff(buffCard) && (allyCard.cost ?? 0) >= 5) return null;
+
+    // Aliados efímeros que mueren/se destierran en Fase Final (Dragón Demonio, Orium):
+    // descartar armas caras (coste >= 3) o diseñadas para valor sostenido/permanente (Escudo del Lago, Alabarda)
+    if (isEphemeralAlly(allySem)) {
+      if (buffCard.typeSlug === "arma" && (buffCard.cost ?? 0) >= 3) return null;
+      if (isSustainedOrPermanentWeapon(buffCard, buffSem)) return null;
+    }
+
     if (
       allySem.produces.includes("combat_evasion_or_haste") &&
       buffSem.roles.includes("buff") &&

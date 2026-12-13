@@ -468,3 +468,248 @@ test("exploreCombosForCard descubre combos ocultos alrededor de Nathair-Teine", 
   assert.ok(!names.includes("Fiesta de Mayo"));
   assert.ok(!names.includes("Draig Ifanc"));
 });
+
+test("Golden Set v8 (Feedback real del usuario) — 8 reglas mecánicas verificadas", () => {
+  const JURAMENTO_FEERICO = card({
+    id: 201,
+    name: "Juramento Feerico",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "Busca un Arma en tu Mazo Castillo o Cementerio y juégala en un Aliado que controles reduciendo su coste en 1 Oro. El Aliado portador puedes ser declarado atacante este turno.",
+  });
+  const DRAGON_DEMONIO = card({
+    id: 202,
+    name: "Dragon Demonio",
+    cost: 0,
+    damage: 5,
+    ability:
+      "Dragón Demonio debe atacar cuando entra en juego. No puede ser afectado por Talismanes. Al final de este turno, destiérralo. Carta Única.",
+  });
+  const TORRE_CAMPANA = card({
+    id: 203,
+    name: "Torre de Campaña",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "El portador de torre de Campaña se considera imbloqueable. Después de atacar, este aliado es barajado en el Mazo Castillo y el Arma es destruida.",
+  });
+  const HECHIZO_NIEBLA = card({
+    id: 204,
+    name: "Hechizo de Niebla",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability: "Un Aliado oponente no puede bloquear durante este turno.",
+  });
+  const CRUZADAS = card({
+    id: 205,
+    name: "Cruzadas",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "En respuesta a declarar un ataque, elige uno de tus Aliados para que gane 2 a la fuerza y sea imbloqueable.",
+  });
+  const BALLESTA_FRANCA = card({
+    id: 206,
+    name: "Ballesta Franca",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "El portador de Ballesta Franca gana + 2 a la fuerza y no puede ser bloqueado por aliados oponentes que tengan menor fuerza que él.",
+  });
+  const ESPADA_CABALLERO = card({
+    id: 207,
+    name: "Espada de Caballero",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "Si el portador es de raza Caballero gana 2 a la fuerza. Si el portador hace daño al Mazo Castillo oponente, tu oponente no podrá barajar cartas en su Mazo Castillo en su próximo turno.",
+  });
+  const ESPADA_DENTADA = card({
+    id: 208,
+    name: "Espada Dentada",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "Si su portador es un Dragón, gana + 2 a la fuerza. Si su portador no es un Dragón, gana + 1 a la fuerza.",
+  });
+  const ESCUDO_DEL_LAGO = card({
+    id: 209,
+    name: "Escudo del Lago",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "El portador gana 1 a la fuerza. En tu fase Vigilia, una vez por turno, puedes generar 1 Oro para jugar Armas.",
+  });
+  const ALABARDA = card({
+    id: 210,
+    name: "Alabarda",
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability: "Destierra a Alabarda, para que su portador gane + 2 a la fuerza permanentemente.",
+  });
+  const AURA_BENDITA = card({
+    id: 211,
+    name: "Aura Bendita",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 1,
+    damage: null,
+    ability:
+      "Puedes jugar este Talismán desde tu Cementerio, si lo haces destiérralo. Hasta 3 Aliados declarados bloqueadores ganan 1 a la Fuerza hasta la Fase Final.",
+  });
+  const GUERREROS_DRAGON = card({
+    id: 212,
+    name: "Guerreros del Dragon",
+    cost: 2,
+    damage: 2,
+    ability: "Si es destruida, Guerreros del Dragón, debes desterrarla.",
+  });
+  const GRIFO_SACRO = card({
+    id: 213,
+    name: "Grifo Sacro",
+    raceSlug: "caballero",
+    raceName: "Caballero",
+    cost: 2,
+    damage: 3,
+    ability:
+      "Cuando sea destruido, puedes desterrarlo para buscar una copia de esta carta en tu Mazo Castillo y jugarla sin pagar su coste.",
+  });
+  const JUSTA = card({
+    id: 214,
+    name: "Justa",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 0,
+    damage: null,
+    ability: "Destruye uno de tus Aliados y un oponente de igual fuerza.",
+  });
+  const CRUZADA_POBRES = card({
+    id: 215,
+    name: "Cruzada de los Pobres",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    ability:
+      "En tu fase de vigilia, si todos tus aliados en juego tienen fuerza 2 ó menos, puedes destruirlos y tu oponente no podrá atacar el próximo turno.",
+  });
+  const DRAGON_NIVAL = card({
+    id: 216,
+    name: "Dragon Nival",
+    cost: 4,
+    damage: 3,
+    ability:
+      "Cuando Dragón Nival entra en juego, deben ser destruidos todos los Aliados de fuerza 2 o menos.",
+  });
+  const DRAGON_COBRIZO = card({
+    id: 217,
+    name: "Dragon Cobrizo",
+    cost: 3,
+    damage: 2,
+    ability: "En tu fase de vigilia, genera 2 oros para bajar Dragones.",
+  });
+  const PRODUCIR_TERREMOTO = card({
+    id: 218,
+    name: "Producir Terremoto",
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability: "Cada jugador bota 4 cartas de su Mazo Castillo. Producir Terremoto no puede ser Anulado.",
+  });
+  const TOTEM_LOBO = card({
+    id: 219,
+    name: "Tótem del Lobo",
+    typeSlug: "totem",
+    typeName: "Tótem",
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    ability:
+      "En tu Fase de Vigilia, una vez por turno, puedes desterrar la primera carta de tu Mazo Castillo, para que un Aliado en juego gane 1 a la fuerza permanentemente.",
+  });
+
+  // 1. Juramento Feérico SOLO busca/reduce Armas, jamás revive Aliados
+  assert.equal(evaluateCardPair(JURAMENTO_FEERICO, JURAMENTO_FEERICO.semantics!, ORIUM, ORIUM.semantics!), null);
+  assert.equal(evaluateCardPair(JURAMENTO_FEERICO, JURAMENTO_FEERICO.semantics!, DRAGON_NIVAL, DRAGON_NIVAL.semantics!), null);
+  assert.ok(evaluateCardPair(JURAMENTO_FEERICO, JURAMENTO_FEERICO.semantics!, EXCALIBUR, EXCALIBUR.semantics!));
+
+  // 2. Dragón Demonio: SÍ con Torre de Campaña (lo salva del destierro), Hechizo de Niebla (afecta bloqueador rival) y Espada Dentada
+  const demonioTorre = evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, TORRE_CAMPANA, TORRE_CAMPANA.semantics!);
+  assert.ok(demonioTorre, "Debe detectar Dragón Demonio + Torre de Campaña");
+  assert.ok(demonioTorre!.explanation.includes("baraja"));
+  assert.ok(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, HECHIZO_NIEBLA, HECHIZO_NIEBLA.semantics!));
+  assert.ok(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, ESPADA_DENTADA, ESPADA_DENTADA.semantics!));
+
+  // Dragón Demonio: NO con Cruzadas, Ballesta Franca, Espada de Caballero, Escudo del Lago, Aura Bendita
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, CRUZADAS, CRUZADAS.semantics!), null);
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, BALLESTA_FRANCA, BALLESTA_FRANCA.semantics!), null);
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, ESPADA_CABALLERO, ESPADA_CABALLERO.semantics!), null);
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, ESCUDO_DEL_LAGO, ESCUDO_DEL_LAGO.semantics!), null);
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, AURA_BENDITA, AURA_BENDITA.semantics!), null);
+
+  // 3. Orium (efímero) NO con Alabarda (buff permanente)
+  assert.equal(evaluateCardPair(ORIUM, ORIUM.semantics!, ALABARDA, ALABARDA.semantics!), null);
+
+  // 4. Guerreros del Dragón NO es leave_trigger positivo, Grifo Sacro SÍ lo es
+  assert.equal(evaluateCardPair(LADY_CALVAUR, LADY_CALVAUR.semantics!, GUERREROS_DRAGON, GUERREROS_DRAGON.semantics!), null);
+  assert.ok(evaluateCardPair(JUSTA, JUSTA.semantics!, GRIFO_SACRO, GRIFO_SACRO.semantics!));
+
+  // 5. Cruzada de los Pobres (F<=2): SÍ con Draig Ifanc (F2), NO con Draco Pútrido (F3)
+  assert.ok(evaluateCardPair(CRUZADA_POBRES, CRUZADA_POBRES.semantics!, DRAIG_IFANC, DRAIG_IFANC.semantics!));
+  assert.equal(evaluateCardPair(CRUZADA_POBRES, CRUZADA_POBRES.semantics!, DRACO_PUTRIDO, DRACO_PUTRIDO.semantics!), null);
+
+  // 6. Anti-sinergia board-wipe: Dragón Nival (mata F<=2) NO con Dragón Cobrizo (F2), y Draig Ifanc NO ramp genérico con Ma Arrat
+  assert.equal(evaluateCardPair(DRAGON_NIVAL, DRAGON_NIVAL.semantics!, DRAGON_COBRIZO, DRAGON_COBRIZO.semantics!), null);
+  assert.equal(evaluateCardPair(DRAIG_IFANC, DRAIG_IFANC.semantics!, MA_ARRAT, MA_ARRAT.semantics!), null);
+
+  // 7. Motor de Cementerio: NO Producir Terremoto ni Tótem del Lobo con Lady Calvaur
+  assert.equal(evaluateCardPair(LADY_CALVAUR, LADY_CALVAUR.semantics!, PRODUCIR_TERREMOTO, PRODUCIR_TERREMOTO.semantics!), null);
+  assert.equal(evaluateCardPair(LADY_CALVAUR, LADY_CALVAUR.semantics!, TOTEM_LOBO, TOTEM_LOBO.semantics!), null);
+});

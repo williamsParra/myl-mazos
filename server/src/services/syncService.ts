@@ -35,6 +35,12 @@ export const REIKO_CARDS_JS_URL = "https://reikodeckbuilder.netlify.app/cards.js
 export const LPB4_EDITION_SLUG = "lpb_4.0";
 export const ELMETA_API_BASE = "https://api-deck-myl.onrender.com/cartas";
 export const ELMETA_IMAGE_BASE = "https://elmeta.cl/images";
+
+// Overrides verificados visualmente para corregir rutas intercambiadas en ElMeta
+const VERIFIED_IMAGE_OVERRIDES: Record<string, string> = {
+  melchor: `${ELMETA_IMAGE_BASE}/lootbox-pb-2025/49.webp`,
+  gaspar: `${ELMETA_IMAGE_BASE}/lootbox-pb-2025/34.webp`,
+};
 const MAX_REMOTE_PAYLOAD_BYTES = 8 * 1024 * 1024;
 
 // Los 4 bloques oficiales de Primer Bloque (cada carta se asigna a su bloque principal
@@ -1131,7 +1137,8 @@ async function runSyncPrimerBloqueCatalog(options?: {
       const cost = typeSlug === "oro" ? null : sanitizeElMetaInt(raw.Coste);
       const damage = typeSlug === "aliado" ? sanitizeElMetaInt(raw.Fuerza) : null;
       const ruta = sanitizeElMetaStr(raw.Ruta);
-      const imageUrl = ruta ? buildElMetaImageUrl(ruta) : "";
+      const imageUrl =
+        VERIFIED_IMAGE_OVERRIDES[normalizedName] ?? (ruta ? buildElMetaImageUrl(ruta) : "");
       const isGold = typeSlug === "oro";
       // Las cartas de ElMeta de kits 2025-2026 con Habilidad="NaN" NO son Oros básicos ilimitados:
       // son Oros con habilidad cuyo texto aún no se digitalizó en ElMeta (por ej. Estrella de Belén,

@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mylApi } from "./api/mylApi";
+import { AppNavSidebar, type AppNavTab } from "./components/AppNavSidebar";
 import { CardComboExplorerModal } from "./components/CardComboExplorerModal";
 import { CardGrid } from "./components/CardGrid";
 import { CardModal } from "./components/CardModal";
 import { DeckAnalyzerModal } from "./components/DeckAnalyzerModal";
 import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
+import { DecksManagerView } from "./components/DecksManagerView";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
@@ -69,6 +71,13 @@ export function App() {
   const [validation, setValidation] = useState<DeckValidationResult | null>(null);
   const [stats, setStats] = useState<DeckStatsResult | null>(null);
 
+  // Navegación principal (menú lateral izquierdo)
+  const [activeNavTab, setActiveNavTab] = useState<AppNavTab>("decks");
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [loadingDecks, setLoadingDecks] = useState(true);
+  const [decksError, setDecksError] = useState<string | null>(null);
+  const [busyDeckId, setBusyDeckId] = useState<string | null>(null);
+
   // UI auxiliares
   const [inspectedCard, setInspectedCard] = useState<CardDTO | null>(null);
   const [comboExplorerCard, setComboExplorerCard] = useState<CardDTO | null>(null);
@@ -99,6 +108,8 @@ export function App() {
   }, [searchInput]);
 
   const loadMetaAndDecks = useCallback(async () => {
+    setLoadingDecks(true);
+    setDecksError(null);
     try {
       const [metaData, decksData, feedbackData] = await Promise.all([
         mylApi.getCatalogMeta(),
@@ -117,10 +128,11 @@ export function App() {
         setCardFeedbackMap(nextMap);
       }
     } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : "Error cargando metadatos del servidor",
-      );
+      const msg = err instanceof Error ? err.message : "Error cargando metadatos del servidor";
+      setDecksError(msg);
+      showToast("error", msg);
+    } finally {
+      setLoadingDecks(false);
     }
   }, [showToast]);
 
@@ -300,7 +312,7 @@ export function App() {
   }, []);
 
   const handleSelectSavedDeck = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
       try {
         const detail = await mylApi.getDeck(id);
         setActiveDeckId(detail.id);
@@ -314,8 +326,10 @@ export function App() {
         setDeckEntries(detail.cards);
         setValidation(detail.validation);
         setStats(detail.stats);
+        return true;
       } catch (err) {
         showToast("error", err instanceof Error ? err.message : "No se pudo abrir el mazo");
+        return false;
       }
     },
     [showToast],
@@ -327,6 +341,127 @@ export function App() {
     setDeckDescription("");
     setDeckEntries([]);
   }, []);
+
+  const handleCreateNewDeckAndBuild = useCallback(() => {
+    handleNewDeck();
+    setActiveNavTab("catalog");
+  }, [handleNewDeck]);
+
+  const handleEditDeckInCatalog = useCallback(
+    async (id: string) => {
+      setBusyDeckId(id);
+      try {
+        const ok = await handleSelectSavedDeck(id);
+        if (ok) setActiveNavTab("catalog");
+      } finally {
+        setBusyDeckId((prev) => (prev === id ? null : prev));
+      }
+    },
+    [handleSelectSavedDeck],
+  );
+
+  const handleAnalyzeSavedDeck = useCallback(
+    async (id: string) => {
+      if (id === activeDeckId && deckEntries.length > 0) {
+        setAnalyzerOpen(true);
+        return;
+      }
+      setBusyDeckId(id);
+      try {
+        const ok = await handleSelectSavedDeck(id);
+        if (ok) setAnalyzerOpen(true);
+      } finally {
+        setBusyDeckId((prev) => (prev === id ? null : prev));
+      }
+    },
+    [activeDeckId, deckEntries.length, handleSelectSavedDeck],
+  );
+
+  const handleQuickUpdateDeckMeta = useCallback(
+    async (
+      id: string,
+      patch: { name: string; description: string; format: DeckFormatMode },
+    ) => {
+      setBusyDeckId(id);
+      try {
+        const detail = await mylApi.getDeck(id);
+        const saved = await mylApi.updateDeck(id, {
+          name: patch.name,
+          description: patch.description,
+          format: patch.format,
+          cards: detail.cards.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
+        });
+        if (activeDeckId === id) {
+          setDeckName(saved.name);
+          setDeckDescription(saved.description);
+          setFormat(
+            saved.format === "libre" || saved.format === "racial-libre"
+              ? saved.format
+              : "racial-edicion",
+          );
+          setValidation(saved.validation);
+          setStats(saved.stats);
+        }
+        const updatedList = await mylApi.listDecks();
+        setSavedDecks(updatedList);
+        showToast("ok", `Mazo "${saved.name}" actualizado.`);
+      } catch (err) {
+        showToast("error", err instanceof Error ? err.message : "No se pudo actualizar el mazo");
+      } finally {
+        setBusyDeckId((prev) => (prev === id ? null : prev));
+      }
+    },
+    [activeDeckId, showToast],
+  );
+
+  const handleDuplicateDeck = useCallback(
+    async (id: string) => {
+      setBusyDeckId(id);
+      try {
+        const detail = await mylApi.getDeck(id);
+        const copyFmt: DeckFormatMode =
+          detail.format === "libre" || detail.format === "racial-libre"
+            ? detail.format
+            : "racial-edicion";
+        const copyName = `${detail.name} (copia)`.slice(0, 100);
+        const created = await mylApi.createDeck({
+          name: copyName,
+          description: detail.description,
+          format: copyFmt,
+          cards: detail.cards.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
+        });
+        const updatedList = await mylApi.listDecks();
+        setSavedDecks(updatedList);
+        showToast("ok", `Copia "${created.name}" creada en PostgreSQL.`);
+      } catch (err) {
+        showToast("error", err instanceof Error ? err.message : "No se pudo duplicar el mazo");
+      } finally {
+        setBusyDeckId((prev) => (prev === id ? null : prev));
+      }
+    },
+    [showToast],
+  );
+
+  const handleDeleteSavedDeckById = useCallback(
+    async (id: string) => {
+      setBusyDeckId(id);
+      try {
+        const target = savedDecks.find((d) => d.id === id);
+        await mylApi.deleteDeck(id);
+        if (activeDeckId === id) {
+          handleNewDeck();
+        }
+        const updatedList = await mylApi.listDecks();
+        setSavedDecks(updatedList);
+        showToast("ok", `Mazo "${target?.name ?? "seleccionado"}" eliminado.`);
+      } catch (err) {
+        showToast("error", err instanceof Error ? err.message : "No se pudo eliminar el mazo");
+      } finally {
+        setBusyDeckId((prev) => (prev === id ? null : prev));
+      }
+    },
+    [activeDeckId, handleNewDeck, savedDecks, showToast],
+  );
 
   const handleSaveDeck = useCallback(async () => {
     if (!deckName.trim()) return;
@@ -420,6 +555,7 @@ export function App() {
         throw new Error("No se encontró ninguna carta coincidente en tu base local.");
       }
       setDeckEntries(res.matched);
+      setActiveNavTab("catalog");
       if (res.unmatched.length > 0) {
         showToast(
           "error",
@@ -467,12 +603,20 @@ export function App() {
   const banlistDateLabel = meta?.banlistMeta?.updatedAt
     ? new Date(meta.banlistMeta.updatedAt).toLocaleDateString("es-CL")
     : null;
+  const totalCatalogCards = useMemo(
+    () => (meta ? meta.editions.reduce((s, e) => s + e.cardCount, 0) : 0),
+    [meta],
+  );
+  const activeDeckCardCount = useMemo(
+    () => deckEntries.reduce((s, e) => s + e.quantity, 0),
+    [deckEntries],
+  );
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(245,158,11,0.09),_transparent_50%)] bg-slate-950 text-slate-100">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400">
               <Swords className="h-5 w-5" />
@@ -535,9 +679,49 @@ export function App() {
         </div>
       )}
 
-      {/* Main layout */}
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 px-4 py-5 lg:grid-cols-[1fr_390px]">
-        <section className="space-y-4">
+      {/* Main layout con menú lateral izquierdo */}
+      <div className="flex min-h-[calc(100vh-65px)] flex-col lg:flex-row">
+        <AppNavSidebar
+          activeTab={activeNavTab}
+          collapsed={navCollapsed}
+          savedDecksCount={savedDecks.length}
+          totalCatalogCards={totalCatalogCards}
+          activeDeckName={deckName}
+          activeDeckCardCount={activeDeckCardCount}
+          activeDeckFormat={format}
+          activeDeckSaved={activeDeckId !== null}
+          onSelectTab={setActiveNavTab}
+          onToggleCollapse={() => setNavCollapsed((v) => !v)}
+          onNewDeck={handleCreateNewDeckAndBuild}
+          onOpenAnalyzer={() => setAnalyzerOpen(true)}
+        />
+
+        <div className="min-w-0 flex-1">
+          {activeNavTab === "decks" ? (
+            <DecksManagerView
+              savedDecks={savedDecks}
+              loading={loadingDecks}
+              error={decksError}
+              activeDeckId={activeDeckId}
+              activeDeckName={deckName}
+              activeDeckFormat={format}
+              activeDeckCardCount={activeDeckCardCount}
+              busyDeckId={busyDeckId}
+              onRetryLoad={() => void loadMetaAndDecks()}
+              onCreateNewDeck={handleCreateNewDeckAndBuild}
+              onOpenImport={() => setIoModalMode("import")}
+              onEditDeck={(id) => void handleEditDeckInCatalog(id)}
+              onAnalyzeDeck={(id) => void handleAnalyzeSavedDeck(id)}
+              onAnalyzeActiveDeck={() => setAnalyzerOpen(true)}
+              onContinueActiveDeck={() => setActiveNavTab("catalog")}
+              onSaveActiveDeck={() => void handleSaveDeck()}
+              onUpdateDeckMeta={handleQuickUpdateDeckMeta}
+              onDuplicateDeck={handleDuplicateDeck}
+              onDeleteDeck={handleDeleteSavedDeckById}
+            />
+          ) : (
+            <main className="mx-auto grid max-w-[1520px] grid-cols-1 gap-5 px-4 py-5 xl:grid-cols-[1fr_380px]">
+              <section className="space-y-4">
           {/* Pestañas rápidas de las 4 ediciones de Primer Bloque */}
           {meta && meta.editions.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
@@ -779,34 +963,37 @@ export function App() {
           )}
         </section>
 
-        {/* Sidebar fija del mazo */}
-        <div className="lg:sticky lg:top-[76px] lg:h-[calc(100vh-96px)]">
-          <DeckSidebar
-            savedDecks={savedDecks}
-            activeDeckId={activeDeckId}
-            deckName={deckName}
-            deckDescription={deckDescription}
-            format={format}
-            entries={deckEntries}
-            validation={validation}
-            stats={stats}
-            saving={savingDeck}
-            onDeckNameChange={setDeckName}
-            onDeckDescriptionChange={setDeckDescription}
-            onFormatChange={setFormat}
-            onSelectSavedDeck={handleSelectSavedDeck}
-            onNewDeck={handleNewDeck}
-            onSaveDeck={handleSaveDeck}
-            onDeleteDeck={handleDeleteDeck}
-            onAdd={handleAddCard}
-            onRemove={handleRemoveCard}
-            onInspect={setInspectedCard}
-            onOpenExport={handleOpenExport}
-            onOpenImport={() => setIoModalMode("import")}
-            onOpenAnalyzer={() => setAnalyzerOpen(true)}
-          />
+                {/* Sidebar fija del mazo */}
+                <div className="xl:sticky xl:top-[76px] xl:h-[calc(100vh-96px)]">
+                  <DeckSidebar
+                    savedDecks={savedDecks}
+                    activeDeckId={activeDeckId}
+                    deckName={deckName}
+                    deckDescription={deckDescription}
+                    format={format}
+                    entries={deckEntries}
+                    validation={validation}
+                    stats={stats}
+                    saving={savingDeck}
+                    onDeckNameChange={setDeckName}
+                    onDeckDescriptionChange={setDeckDescription}
+                    onFormatChange={setFormat}
+                    onSelectSavedDeck={(id) => void handleSelectSavedDeck(id)}
+                    onNewDeck={handleNewDeck}
+                    onSaveDeck={handleSaveDeck}
+                    onDeleteDeck={handleDeleteDeck}
+                    onAdd={handleAddCard}
+                    onRemove={handleRemoveCard}
+                    onInspect={setInspectedCard}
+                    onOpenExport={handleOpenExport}
+                    onOpenImport={() => setIoModalMode("import")}
+                    onOpenAnalyzer={() => setAnalyzerOpen(true)}
+                  />
+                </div>
+              </main>
+          )}
         </div>
-      </main>
+      </div>
 
       <DeckAnalyzerModal
         open={analyzerOpen}

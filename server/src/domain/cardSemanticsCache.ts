@@ -206,11 +206,22 @@ function mergeLlmPatchIntoSemantics(
 
   // Filtrar falsos sacrificeOutlets (Oros auto-activados, recicladores de cementerio como Diadema Feérica,
   // o auto-sacrificios por nombre propio como Cultistas del Dragón que no sacrifican otros aliados)
+  // y propagar maxStrength (ej. Cruzada de los Pobres -> "fuerza 2 o menos")
+  const globalMaxStrMatch =
+    /\btus\s+aliados[^,.]{0,25}fuerza\s+(\d+)\s+o\s+menos\b/.exec(normAbility);
+  const globalMaxStrength = globalMaxStrMatch ? Number.parseInt(globalMaxStrMatch[1]!, 10) : null;
+
   const sacrificeOutlets = patch.sacrificeOutlets
-    .map((so) => ({
-      ...so,
-      targetRaces: normalizeRaceList(so.targetRaces),
-    }))
+    .map((so) => {
+      const baseMatch = (base.sacrificeOutlets ?? []).find(
+        (b) => b.action === so.action && b.targetType === so.targetType,
+      );
+      return {
+        ...so,
+        targetRaces: normalizeRaceList(so.targetRaces),
+        maxStrength: baseMatch?.maxStrength ?? globalMaxStrength ?? null,
+      };
+    })
     .filter((so) => {
       if (card.typeSlug === "oro" && so.targetType === "oro") return false;
       if (selfDestroyOnly) return false;
@@ -233,6 +244,19 @@ function mergeLlmPatchIntoSemantics(
   const recursionSpecs = base.recursionSpecs ?? [];
 
   const roles = new Set<FunctionalRole>(patch.roles);
+  // Sanitizar falsos self_mill_discard generados por el LLM sobre cartas de mill oponente
+  // (ej. Dragón Nube, Dragón de Plata, Draco Águila: "tu oponente bota X")
+  if (
+    roles.has("self_mill_discard") &&
+    !base.roles.includes("self_mill_discard") &&
+    !base.activationCosts.includes("discard_hand") &&
+    !base.activationCosts.includes("self_mill")
+  ) {
+    roles.delete("self_mill_discard");
+  }
+  if (base.roles.includes("mill_opponent")) {
+    roles.add("mill_opponent");
+  }
   if (patch.rampSpecs.length > 0) roles.add("gold_ramp");
   if (sacrificeOutlets.length > 0) roles.add("sacrifice_outlet");
   else roles.delete("sacrifice_outlet");
@@ -253,20 +277,39 @@ function mergeLlmPatchIntoSemantics(
 
   // Preservar requiredNameToken (ej. "fiesta" en Fiesta de Mayo) tanto en restrictions como en rampSpecs
   const requiredNameToken = base.restrictions?.requiredNameToken ?? null;
+  const searchesWeaponForAlly = /\bbusca(?:r)?\s+(?:un|una)\s+arma\b/.test(normAbility);
 
-  const rampSpecs = patch.rampSpecs.map((rs) => ({
-    ...rs,
-    scope: {
-      ...rs.scope,
-      cardTypes:
-        rs.scope.cardTypes.length > 0 ? rs.scope.cardTypes : (["any"] as CardTypeScope[]),
-      races: normalizeRaceList(rs.scope.races),
-      requiredNameToken: requiredNameToken ?? rs.scope.requiredNameToken ?? null,
-    },
-  }));
+  const rampSpecs = patch.rampSpecs.map((rs) => {
+    let cardTypes =
+      rs.scope.cardTypes.length > 0 ? rs.scope.cardTypes : (["any"] as CardTypeScope[]);
+    // Si la carta busca/reduce coste de un Arma jugada en un Aliado (ej. Juramento Feérico),
+    // corregir el scope del LLM de "aliado" a "arma"
+    if (
+      searchesWeaponForAlly &&
+      rs.kind === "reduce_cost" &&
+      cardTypes.includes("aliado") &&
+      !cardTypes.includes("arma")
+    ) {
+      cardTypes = ["arma"];
+    }
+    return {
+      ...rs,
+      scope: {
+        ...rs.scope,
+        cardTypes,
+        races: normalizeRaceList(rs.scope.races),
+        requiredNameToken: requiredNameToken ?? rs.scope.requiredNameToken ?? null,
+      },
+    };
+  });
+
+  const mergedRequiredRaces = normalizeRaceList([
+    ...(patch.requiredRaces ?? []),
+    ...(base.restrictions?.requiredRaces ?? []),
+  ]);
 
   const restrictions = {
-    requiredRaces: normalizeRaceList(patch.requiredRaces),
+    requiredRaces: mergedRequiredRaces,
     requiredSubtypes: patch.requiredSubtypes,
     requiresCardTypes: patch.requiresCardTypes,
     requiredNameToken,

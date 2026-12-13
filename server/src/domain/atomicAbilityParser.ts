@@ -70,12 +70,17 @@ function extractNameToken(text: string): string | null {
 }
 
 function parseTargetScope(text: string): TargetScope {
+  const cleanedForTypes = text
+    .replace(/\b(?:en|a|sobre)\s+(?:un|una|el|al)\s+aliado(?:\s+portador)?(?:\s+que\s+controles)?\b/g, "")
+    .replace(/\b(?:reduciendo\s+(?:su\s+)?coste\s+en|cuesta(?:n)?)\s+\d+\s+oros?(?:\s+menos)?\b/g, "")
+    .replace(/\bgenera(?:r)?\s+\d+\s+oros?\b/g, "");
+
   const cardTypes = new Set<CardTypeScope>();
-  if (/\baliados?\b/.test(text)) cardTypes.add("aliado");
-  if (/\barmas?\b/.test(text)) cardTypes.add("arma");
-  if (/\btalism(?:an|anes)\b/.test(text)) cardTypes.add("talisman");
-  if (/\btotems?\b/.test(text)) cardTypes.add("totem");
-  if (/\boros?\b/.test(text) && !/\bgenera(?:r)?\s+\d+\s+oros?\b/.test(text)) {
+  if (/\baliados?\b/.test(cleanedForTypes)) cardTypes.add("aliado");
+  if (/\barmas?\b/.test(cleanedForTypes)) cardTypes.add("arma");
+  if (/\btalism(?:an|anes)\b/.test(cleanedForTypes)) cardTypes.add("talisman");
+  if (/\btotems?\b/.test(cleanedForTypes)) cardTypes.add("totem");
+  if (/\boros?\b/.test(cleanedForTypes)) {
     cardTypes.add("oro");
   }
   if (cardTypes.size === 0) cardTypes.add("any");
