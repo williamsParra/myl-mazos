@@ -1,0 +1,2851 @@
+{
+ "name": "Mazo actual",
+ "format": "racial-edicion",
+ "cards": [
+  {
+   "card": {
+    "id": 31930760,
+    "edid": "LPB4-342",
+    "slug": "draco-sangre",
+    "name": "Draco Sangre",
+    "normalizedName": "draco sangre",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 2,
+    "damage": 3,
+    "ability": "Puede atacar cuando entra en juego. Si controlas 3 o más Aliados Draco, este Aliado gana 1 a la fuerza.",
+    "flavour": "Planea fríamente sus movimientos, sabe que sólo se triunfa cuando el enemigo está tan frío como la noche que lo vio nacer.",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": true,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "Draco",
+    "sourceTag": "lpb4-kits-2026",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0",
+     "Rework 25 Años Kit Draco LPB 4.0 (LPB4 342/320)"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://blog.myl.cl/wp-content/uploads/2026/05/LPB4-342.png",
+    "semantics": {
+     "roles": [
+      "haste_aggro",
+      "buff"
+     ],
+     "zones": [],
+     "source": "deterministic",
+     "summary": "Furia · +Fuerza",
+     "consumes": [
+      "tribal_board",
+      "combat_evasion_or_haste"
+     ],
+     "keywords": [
+      "furia"
+     ],
+     "produces": [
+      "tribal_board",
+      "tribal_payoff",
+      "combat_evasion_or_haste",
+      "combat_buff_or_attack_trigger"
+     ],
+     "triggers": [
+      "on_enter"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "self",
+         "action": "buff_strength",
+         "amount": 1,
+         "target": null,
+         "scalesWith": null
+        }
+       ],
+       "condition": {
+        "requiresSubtype": "Draco"
+       },
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [
+       "Draco"
+      ],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": [
+      "Draco"
+     ]
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 130804284,
+    "edid": "REIKO-MYL-0344",
+    "slug": "wyvern-de-sangre",
+    "name": "Wyvern de Sangre",
+    "normalizedName": "wyvern de sangre",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 2,
+    "damage": 3,
+    "ability": "Wyvern de Sangre puede atacar el turno que entra en juego. Si está en tu Cementerio, puedes pagar 2 de Oro para ponerlo en tu Mano.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/16525038354989512181/AFBB27E020F6B88BA8E35AA32CD205D4A958483D/",
+    "semantics": {
+     "roles": [
+      "haste_aggro",
+      "graveyard_recursion"
+     ],
+     "zones": [
+      "mano",
+      "cementerio"
+     ],
+     "source": "llm",
+     "summary": "Haste · Autorrecursión pagada",
+     "consumes": [
+      "graveyard_fuel",
+      "etb_value"
+     ],
+     "keywords": [
+      "furia"
+     ],
+     "produces": [
+      "graveyard_payoff",
+      "bounce_or_reanimate_ally",
+      "tribal_board",
+      "combat_evasion_or_haste"
+     ],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "pay_gold"
+        }
+       ],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "return_from_graveyard_to_hand",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "oro"
+          ],
+          "requiredNameToken": null
+         },
+         "scalesWith": null,
+         "costRelative": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [
+      {
+       "kind": "tutor_to_hand",
+       "scope": {
+        "races": [],
+        "maxCost": null,
+        "minCost": null,
+        "subtypes": [],
+        "cardTypes": [
+         "oro"
+        ],
+        "requiredNameToken": null
+       },
+       "fromZone": "cementerio"
+      }
+     ],
+     "activationCosts": [
+      "pay_gold"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 182602392,
+    "edid": "REIKO-MYL-0363",
+    "slug": "oro-inicial-azul",
+    "name": "Oro Inicial Azul",
+    "normalizedName": "oro inicial azul",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 7,
+    "raritySlug": "oro",
+    "rarityName": "Oro",
+    "cost": null,
+    "damage": null,
+    "ability": "",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": true,
+    "isRework": false,
+    "isOroInicial": true,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 50,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/16176536843769603243/855FBA9D50B937EEEADF6B53FD9575163662ABD8/",
+    "semantics": {
+     "roles": [],
+     "zones": [
+      "reserva_oros"
+     ],
+     "source": "deterministic",
+     "summary": "Oro básico sin habilidad",
+     "consumes": [],
+     "keywords": [
+      "oro_inicial"
+     ],
+     "produces": [],
+     "triggers": [],
+     "abilities": [],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 238165018,
+    "edid": "REIKO-MYL-0341",
+    "slug": "kilgharrah",
+    "name": "Kilgharrah",
+    "normalizedName": "kilgharrah",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 6,
+    "damage": 6,
+    "ability": "Sólo puedes tener un Kilgharra en juego. Imbloqueable, Kilgharra puede atacar el turno que entra en juego. En tu Fase de Vigilia, una vez por turno, puedes barajar 2 cartas de tu Cementerio en tu Mazo Castillo para robar 2 cartas.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/16872309818313504186/1AB5A4FD214D82189EB1156799B0FEDF8560806C/",
+    "semantics": {
+     "roles": [
+      "evasion_unblockable",
+      "haste_aggro",
+      "draw",
+      "recycle_deck"
+     ],
+     "zones": [
+      "cementerio",
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Imbloqueable · Haste · Robo",
+     "consumes": [
+      "gold_ramp"
+     ],
+     "keywords": [
+      "imbloqueable",
+      "furia"
+     ],
+     "produces": [
+      "high_cost_finisher",
+      "card_draw_engine",
+      "combat_evasion_or_haste"
+     ],
+     "triggers": [
+      "vigilia_activated"
+     ],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "recycle_own_graveyard"
+        }
+       ],
+       "timing": "vigilia_activated",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "draw",
+         "scalesWith": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 249284047,
+    "edid": "REIKO-MYL-0052",
+    "slug": "capa-de-invisibilidad",
+    "name": "Capa de Invisibilidad",
+    "normalizedName": "capa de invisibilidad",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 2,
+    "damage": null,
+    "ability": "En respuesta a que tu oponente baje una carta, ésta es barajada en su mazo castillo. Esta habilidad no afecta a los oros.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/16948427879633870053/805EFA6F7862C3F4F3DE4491B73FA46004EF2AA5/",
+    "semantics": {
+     "roles": [
+      "bounce_shuffle"
+     ],
+     "zones": [
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Baraja carta rival al mazo",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [
+      "response_war"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "war_response",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 261527625,
+    "edid": "REIKO-MYL-0318",
+    "slug": "toque-de-percival",
+    "name": "Toque de Percival",
+    "normalizedName": "toque de percival",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 1,
+    "damage": null,
+    "ability": "Baraja un Aliado oponente que haya sido declarado atacante o bloqueador este turno (Carta Única).",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/11382662974023752068/8EC5FDCB651EC269F6EE3FDEF44180A3B10D021D/",
+    "semantics": {
+     "roles": [
+      "bounce_shuffle"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Baraja atacante rival",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [],
+     "abilities": [],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 288967513,
+    "edid": "REIKO-MYL-0016",
+    "slug": "dragon-de-magma",
+    "name": "Dragon de Magma",
+    "normalizedName": "dragon de magma",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 4,
+    "damage": 3,
+    "ability": "Cuando Dragón de Magma entra en juego, destruye un Aliado oponente.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/10213480789599616174/4AED1774D942106FE058301949CE0914B233CA36/",
+    "semantics": {
+     "roles": [
+      "destroy"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Destruye aliado rival ETB",
+     "consumes": [
+      "gold_ramp"
+     ],
+     "keywords": [],
+     "produces": [
+      "high_cost_finisher",
+      "etb_value"
+     ],
+     "triggers": [
+      "on_enter"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [
+        {
+         "owner": "opponent",
+         "action": "destroy",
+         "target": {
+          "races": [
+           "dragon"
+          ],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 365038939,
+    "edid": "REIKO-MYL-0314",
+    "slug": "vouivre",
+    "name": "Vouivre",
+    "normalizedName": "vouivre",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 5,
+    "damage": 5,
+    "ability": "Única. Cuando entra en juego, si tu oponente controla 2 o más aliados, puedes barajar un Aliado que controles para barajar 2 Aliados oponentes. En tu Fase de Vigilia, una vez por turno, puedes buscar un Aliado de raza Dragón en tu Mazo Castillo y ponerlo en tu Mano.",
+    "flavour": "",
+    "keywordsMask": 1,
+    "isUnique": true,
+    "isBasicGold": false,
+    "isRework": true,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/12573869049386927006/8F87374A78853826ADB13F9512691D3AFC0CBAF3/",
+    "semantics": {
+     "roles": [
+      "bounce_shuffle",
+      "tutor",
+      "sacrifice_outlet"
+     ],
+     "zones": [
+      "mano",
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Baraja 2 rivales · Tutor Dragón",
+     "consumes": [
+      "leave_or_death_value",
+      "gold_ramp",
+      "etb_value"
+     ],
+     "keywords": [
+      "unico"
+     ],
+     "produces": [
+      "sac_ally_outlet",
+      "high_cost_finisher",
+      "etb_value",
+      "bounce_or_reanimate_ally",
+      "card_draw_engine"
+     ],
+     "triggers": [
+      "on_enter",
+      "vigilia_activated"
+     ],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "shuffle_own",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "timing": "on_enter",
+       "effects": [],
+       "condition": {
+        "opponentMinAllies": 2
+       },
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "vigilia_activated",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "tutor_to_hand",
+         "target": {
+          "races": [
+           "dragon"
+          ],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         },
+         "scalesWith": null,
+         "costRelative": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [
+      {
+       "kind": "tutor_to_hand",
+       "scope": {
+        "races": [
+         "dragon"
+        ],
+        "maxCost": null,
+        "minCost": null,
+        "subtypes": [],
+        "cardTypes": [
+         "aliado"
+        ],
+        "requiredNameToken": null
+       },
+       "fromZone": "mazo_castillo"
+      }
+     ],
+     "activationCosts": [
+      "bounce_ally_own"
+     ],
+     "sacrificeOutlets": [
+      {
+       "action": "shuffle",
+       "targetType": "aliado",
+       "maxStrength": null,
+       "targetRaces": [],
+       "fromGraveyard": false
+      }
+     ],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 367278386,
+    "edid": "LPB4-042",
+    "slug": "draco-cometa",
+    "name": "Draco Cometa",
+    "normalizedName": "draco cometa",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 3,
+    "raritySlug": "mega-real",
+    "rarityName": "Mega Real",
+    "cost": 3,
+    "damage": 3,
+    "ability": "Puede atacar cuando entra en juego. Cuando entra en juego, si sólo controlas Aliados Draco, elige un Aliado oponente para que pierda su habilidad y no pueda atacar ni bloquear mientras Draco Cometa esté en juego.",
+    "flavour": "Surcó los cielos como un tajo ardiente, rasgando la noche. Su fuego no era destrucción, sino augurio: el Pendragón despierta, y con él, el destino de Albion.",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "Draco",
+    "sourceTag": "myl-lpb4",
+    "printings": [
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://api.myl.cl/static/cards/167/042.png",
+    "semantics": {
+     "roles": [
+      "haste_aggro",
+      "debuff"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Furia · Neutraliza aliado rival",
+     "consumes": [
+      "tribal_board"
+     ],
+     "keywords": [
+      "furia"
+     ],
+     "produces": [
+      "tribal_board",
+      "tribal_payoff",
+      "combat_evasion_or_haste"
+     ],
+     "triggers": [
+      "on_enter",
+      "static_aura"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [
+       "Draco"
+      ],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "require_tribal_only"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": [
+      "Draco"
+     ]
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 387613287,
+    "edid": "REIKO-MYL-0324",
+    "slug": "corona-de-arturo",
+    "name": "Corona de Arturo",
+    "normalizedName": "corona de arturo",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "Mientras controles 2 o más Aliados, los Oros son indestructibles. Si Corona de Arturo esta en tu Cementerio, puedes desterrarla para robar una carta de tu Mazo Castillo.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/14084395319164008387/0842C93570336D0038FAB887C4D286FF05A9403D/",
+    "semantics": {
+     "roles": [
+      "protection",
+      "draw"
+     ],
+     "zones": [
+      "cementerio",
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Oros indestructibles · Robo",
+     "consumes": [],
+     "keywords": [
+      "indestructible"
+     ],
+     "produces": [
+      "card_draw_engine"
+     ],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "exile_self"
+        }
+       ],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "draw",
+         "scalesWith": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": true,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "exile_self"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 389654055,
+    "edid": "REIKO-MYL-0251",
+    "slug": "ma-arrat-an-numan",
+    "name": "Ma Arrat An-Numan",
+    "normalizedName": "ma arrat an-numan",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 6,
+    "damage": null,
+    "ability": "Destierra todos los aliados en juego.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/9596128007062726071/9AB39E94726425B027BA32689494555A3FA9C854/",
+    "semantics": {
+     "roles": [
+      "exile"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Destierro masivo de Aliados",
+     "consumes": [
+      "gold_ramp"
+     ],
+     "keywords": [],
+     "produces": [
+      "high_cost_finisher"
+     ],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "opponent",
+         "action": "exile",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 413688015,
+    "edid": "REIKO-MYL-0074",
+    "slug": "codex-arturicus",
+    "name": "Codex Arturicus",
+    "normalizedName": "codex arturicus",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "En la fase de asignación de daño, destierra Codex Artúricos para reducir todo el daño a 0. No puede ser usado como oro inicial. Carta Única.",
+    "flavour": "",
+    "keywordsMask": 1,
+    "isUnique": true,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/10480174261987664288/B7BB7FEA5C4DF1D4D252CB5E9158D0365C5025DD/",
+    "semantics": {
+     "roles": [
+      "protection"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Previene daño (auto-destierro)",
+     "consumes": [],
+     "keywords": [
+      "unico"
+     ],
+     "produces": [],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "exile_self"
+        }
+       ],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "prevent_damage"
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": true,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "exile_self"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 419868032,
+    "edid": "REIKO-MYL-0018",
+    "slug": "dragon-demonio",
+    "name": "Dragon Demonio",
+    "normalizedName": "dragon demonio",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 0,
+    "damage": 5,
+    "ability": "Dragón Demonio debe atacar cuando entra en juego. No puede ser afectado por Talismanes. Al final de este turno, destiérralo. Carta Única.",
+    "flavour": "",
+    "keywordsMask": 1,
+    "isUnique": true,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/14458327793214941373/BCADD8F0831C491E7A8A1BBC6F5F0194A53F5770/",
+    "semantics": {
+     "roles": [
+      "haste_aggro",
+      "protection"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Ataque forzado (auto-destierro)",
+     "consumes": [],
+     "keywords": [
+      "unico",
+      "furia",
+      "inafectable"
+     ],
+     "produces": [
+      "tribal_board",
+      "combat_evasion_or_haste"
+     ],
+     "triggers": [
+      "on_enter",
+      "final_phase"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "final_phase",
+       "effects": [],
+       "sideEffects": [
+        {
+         "kind": "forced_exile_end_turn",
+         "appliesTo": "self"
+        }
+       ]
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": true,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "exile_self"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 439310297,
+    "edid": "CRPB26-24",
+    "slug": "espina-de-serpiente",
+    "name": "Espina de Serpiente",
+    "normalizedName": "espina de serpiente",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 7,
+    "raritySlug": "oro",
+    "rarityName": "Oro",
+    "cost": null,
+    "damage": null,
+    "ability": "Cuando entra en juego, puedes elegir un Aliado oponente para que pierda 1 a la fuerza permanentemente. Puedes barajar este Oro en tu Mazo Castillo para que un Aliado oponente pierda 1 a la fuerza hasta la Fase Final.",
+    "flavour": "Forjada a partir de la vértebra central de un wurm anciano, abatido siglos atrás por un héroe cuyo nombre se perdió en la bruma.",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "crpb-2026",
+    "printings": [
+     "Colección Racial Dragón 2026 (CRPB26)"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "/assets/cards/crpb26/24-espina-de-serpiente.jpg",
+    "semantics": {
+     "roles": [
+      "debuff"
+     ],
+     "zones": [
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Debuff fuerza aliado oponente",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [
+      "on_enter"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      },
+      {
+       "costs": [
+        {
+         "kind": "shuffle_self"
+        }
+       ],
+       "timing": "static",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "shuffle_self"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 471746097,
+    "edid": "REIKO-MYL-0046",
+    "slug": "fe-sin-limite",
+    "name": "Fe sin Limite",
+    "normalizedName": "fe sin limite",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 1,
+    "damage": null,
+    "ability": "Fe sin Límites puede ser jugada, en cualquier momento, para anular un Talismán.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-1",
+    "banLimit": 1,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/12994102369480819659/D8C2B3302D6A562747D419BF6D648863B83F87B8/",
+    "semantics": {
+     "roles": [
+      "negate_cancel"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Counter Talismán",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [],
+     "abilities": [],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 474965270,
+    "edid": "REIKO-MYL-0256",
+    "slug": "cruz-templaria",
+    "name": "Cruz Templaria",
+    "normalizedName": "cruz templaria",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "En tu fase de vigilia, puedes desterrar a Cruz Templaria, para buscar un Aliado en tu mazo castillo y ponerlo en tu línea de defensa. El Aliado debe ser desterrado al final del turno. Carta única.",
+    "flavour": "",
+    "keywordsMask": 1,
+    "isUnique": true,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/15681128147342382958/2225F3CD5C369C142A50763E5EFC56EDE22AFDDD/",
+    "semantics": {
+     "roles": [
+      "tutor"
+     ],
+     "zones": [
+      "mazo_castillo",
+      "destierro",
+      "linea_defensa"
+     ],
+     "source": "llm",
+     "summary": "Tutor aliado (auto-destierro)",
+     "consumes": [
+      "etb_value"
+     ],
+     "keywords": [
+      "unico"
+     ],
+     "produces": [
+      "bounce_or_reanimate_ally",
+      "card_draw_engine"
+     ],
+     "triggers": [
+      "vigilia_activated",
+      "final_phase"
+     ],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "exile_self"
+        }
+       ],
+       "timing": "vigilia_activated",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "play_from_deck",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         },
+         "scalesWith": null,
+         "costRelative": null,
+         "entersAttacking": false
+        }
+       ],
+       "sideEffects": [
+        {
+         "kind": "forced_exile_end_turn",
+         "appliesTo": "affected_target"
+        }
+       ]
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": true,
+     "recursionSpecs": [
+      {
+       "kind": "play_from_deck",
+       "scope": {
+        "races": [],
+        "maxCost": null,
+        "minCost": null,
+        "subtypes": [],
+        "cardTypes": [
+         "aliado"
+        ],
+        "requiredNameToken": null
+       },
+       "fromZone": "mazo_castillo"
+      }
+     ],
+     "activationCosts": [
+      "exile_self"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 477923709,
+    "edid": "REIKO-MYL-0317",
+    "slug": "cathach",
+    "name": "Cathach",
+    "normalizedName": "cathach",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 3,
+    "damage": 2,
+    "ability": "Cuando Cathach entra en juego, puedes barajar 2 cartas de tu Cementerio en tu Mazo Castillo. Los Aliados oponentes pierden 1 a la fuerza mientras solo controles Aliados de raza Dragón.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/14461280833087371965/AAFE1DD6139B649F29AD83C1D54FBEBE164C2384/",
+    "semantics": {
+     "roles": [
+      "recycle_deck",
+      "debuff"
+     ],
+     "zones": [
+      "cementerio",
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Recicla cementerio · Debuff Dragón",
+     "consumes": [],
+     "keywords": [],
+     "produces": [
+      "tribal_board"
+     ],
+     "triggers": [
+      "on_enter",
+      "static_aura"
+     ],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "recycle_own_graveyard"
+        }
+       ],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 556779373,
+    "edid": "REIKO-MYL-0320",
+    "slug": "dragones",
+    "name": "Dragones",
+    "normalizedName": "dragones",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "Sólo puedes tener un Dragones en juego. Sólo puede ser jugado desde tu mano. En tu Fase de Vigilia, puedes pagar este Oro para generar 2 oros para pagar Aliados de raza Dragón de coste 4 o más.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/15409929542916224392/2E0A31F94B544EFC0BA247077F5D85189A4144E3/",
+    "semantics": {
+     "roles": [
+      "gold_ramp"
+     ],
+     "zones": [
+      "mano"
+     ],
+     "source": "llm",
+     "summary": "Ramp Aliados Dragón 4+",
+     "consumes": [],
+     "keywords": [],
+     "produces": [
+      "gold_ramp"
+     ],
+     "triggers": [
+      "vigilia_activated"
+     ],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "pay_gold"
+        }
+       ],
+       "timing": "vigilia_activated",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "generate_gold",
+         "amount": 2,
+         "target": {
+          "races": [
+           "dragon"
+          ],
+          "maxCost": null,
+          "minCost": 4,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [
+      {
+       "kind": "generate_gold",
+       "scope": {
+        "races": [
+         "dragon"
+        ],
+        "maxCost": null,
+        "minCost": 4,
+        "subtypes": [],
+        "cardTypes": [
+         "aliado"
+        ],
+        "requiredNameToken": null
+       },
+       "amount": 2
+      }
+     ],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "pay_gold"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 601247784,
+    "edid": "REIKO-MYL-0120",
+    "slug": "flecha-acida",
+    "name": "Flecha Acida",
+    "normalizedName": "flecha acida",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 2,
+    "damage": null,
+    "ability": "Destruye un Aliado oponente de fuerza 2 o menor. Luego roba 1 carta.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/11656311059601412658/FC893B1C13E493EB996489DFA54F06ACED355197/",
+    "semantics": {
+     "roles": [
+      "destroy",
+      "draw"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Destruir débil · Roba",
+     "consumes": [],
+     "keywords": [],
+     "produces": [
+      "card_draw_engine"
+     ],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "opponent",
+         "action": "destroy",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "draw",
+         "scalesWith": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 607726974,
+    "edid": "REIKO-MYL-0096",
+    "slug": "dragon-nival",
+    "name": "Dragon Nival",
+    "normalizedName": "dragon nival",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 4,
+    "damage": 3,
+    "ability": "Cuando Dragón Nival entra en juego, deben ser destruidos todos los Aliados de fuerza 2 o menos.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-1",
+    "banLimit": 1,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 1,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/11032536176730942092/8CEDCD8B9206C9BCA559196C0D6ABC7BD4B7E191/",
+    "semantics": {
+     "roles": [
+      "destroy"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Wipe aliados fuerza ≤2",
+     "consumes": [
+      "gold_ramp"
+     ],
+     "keywords": [],
+     "produces": [
+      "high_cost_finisher"
+     ],
+     "triggers": [
+      "on_enter"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 617866154,
+    "edid": "REIKO-MYL-0312",
+    "slug": "draig-ifanc",
+    "name": "Draig Ifanc",
+    "normalizedName": "draig ifanc",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 3,
+    "damage": 2,
+    "ability": "Cuando Draig Ifanc entra en juego, puedes robar una carta. Si Draig Ifanc es destruido o barajado del juego y sólo controlabas Aliados Dragón, puedes buscar un oro en tu Mazo Castillo y ponerlo en juego.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/18105335977984828147/4B9AE001D7E8A8A61730DCE3C75BD174C1043225/",
+    "semantics": {
+     "roles": [
+      "draw",
+      "gold_ramp",
+      "leave_trigger"
+     ],
+     "zones": [
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Robo · Oro al salir del juego",
+     "consumes": [],
+     "keywords": [],
+     "produces": [
+      "leave_or_death_value",
+      "gold_ramp",
+      "etb_value",
+      "tribal_board",
+      "card_draw_engine"
+     ],
+     "triggers": [
+      "on_enter",
+      "on_leave_or_destroy"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "draw",
+         "scalesWith": null
+        }
+       ],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "on_leave_destroy",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "put_gold_in_play",
+         "amount": 1,
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "any"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "condition": {
+        "onlyRace": "dragon"
+       },
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [
+      {
+       "kind": "put_gold_in_play",
+       "scope": {
+        "races": [],
+        "maxCost": null,
+        "minCost": null,
+        "subtypes": [],
+        "cardTypes": [
+         "any"
+        ],
+        "requiredNameToken": null
+       },
+       "amount": 1
+      }
+     ],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [
+      "destroy",
+      "shuffle"
+     ],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 671851358,
+    "edid": "REIKO-MYL-0075",
+    "slug": "herrero",
+    "name": "Herrero",
+    "normalizedName": "herrero",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "En tu fase de vigilia, Herrero genera 2 oros para jugar armas. Si pierde la habilidad es destruido.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0",
+     "Toolkit Primer Bloque 2026"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/14820613503164613663/C53165ED4B49116F471C975B71B4AA4D83407445/",
+    "semantics": {
+     "roles": [
+      "gold_ramp"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Ramp Armas",
+     "consumes": [
+      "weapon_synergy"
+     ],
+     "keywords": [],
+     "produces": [
+      "gold_ramp",
+      "weapon_synergy"
+     ],
+     "triggers": [
+      "vigilia_activated"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "vigilia_activated",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "generate_gold",
+         "amount": 2,
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "arma"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      },
+      {
+       "costs": [],
+       "timing": "on_leave_destroy",
+       "effects": [],
+       "sideEffects": [
+        {
+         "kind": "destroy_if_silenced",
+         "appliesTo": "self"
+        }
+       ]
+      }
+     ],
+     "rampSpecs": [
+      {
+       "kind": "generate_gold",
+       "scope": {
+        "races": [],
+        "maxCost": null,
+        "minCost": null,
+        "subtypes": [],
+        "cardTypes": [
+         "arma"
+        ],
+        "requiredNameToken": null
+       },
+       "amount": 2
+      }
+     ],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": [
+       "arma"
+      ]
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  },
+  {
+   "card": {
+    "id": 731551072,
+    "edid": "REIKO-MYL-0255",
+    "slug": "mercaderes",
+    "name": "Mercaderes",
+    "normalizedName": "mercaderes",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "En respuesta a un ataque oponente, mueve Mercaderes a la Línea de Defensa y considéralo como un aliado bloqueador de fuerza 3. Al finalizar el turno, destrúyelo.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/15915772264782936384/C1336FCACD25F744F46FC86107BD31846F732A3D/",
+    "semantics": {
+     "roles": [
+      "protection"
+     ],
+     "zones": [
+      "linea_defensa"
+     ],
+     "source": "llm",
+     "summary": "Bloqueador temporal",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [
+      "response_war"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "war_response",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 732366271,
+    "edid": "REIKO-MYL-0026",
+    "slug": "dragon-nube",
+    "name": "Dragon Nube",
+    "normalizedName": "dragon nube",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 4,
+    "damage": 3,
+    "ability": "Cuando Dragón Nube entra en juego, puedes elegir entre robar 2 cartas o que tu oponente bote 2.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/17079251827516455668/C57CDDBB881CB207A06252757EE50E23F330F729/",
+    "semantics": {
+     "roles": [
+      "draw",
+      "mill_opponent"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Robo 2 o descarte rival 2",
+     "consumes": [
+      "gold_ramp"
+     ],
+     "keywords": [],
+     "produces": [
+      "high_cost_finisher",
+      "etb_value",
+      "card_draw_engine"
+     ],
+     "triggers": [
+      "on_enter"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "draw",
+         "scalesWith": null
+        },
+        {
+         "owner": "opponent",
+         "action": "mill_opponent",
+         "scalesWith": null
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 751817180,
+    "edid": "REIKO-MYL-0044",
+    "slug": "bola-de-fuego",
+    "name": "Bola de Fuego",
+    "normalizedName": "bola de fuego",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 2,
+    "typeSlug": "talisman",
+    "typeName": "Talismán",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": 2,
+    "damage": null,
+    "ability": "Destruye una carta en juego, que no sea un oro.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "limited-2",
+    "banLimit": 2,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 2,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/10716907553772458896/173162E4FECD6740DDA8E409BF39E4E1B14B8E15/",
+    "semantics": {
+     "roles": [
+      "destroy"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Destruye carta no-Oro",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "opponent",
+         "action": "destroy",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "oro"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 767600784,
+    "edid": "REIKO-MYL-0366",
+    "slug": "tesoro-de-mowa",
+    "name": "Tesoro de Mowa",
+    "normalizedName": "tesoro de mowa",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "Si controlas 2 o más Aliados de una misma raza, puedes pagar a Tesoro de Mowa para que un Aliado sea imbloqueable hasta la Fase Final.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/11295763470753461125/D1F0B99EA8D4FD5EE2022660B6FC97E065696A40/",
+    "semantics": {
+     "roles": [
+      "evasion_unblockable"
+     ],
+     "zones": [],
+     "source": "llm",
+     "summary": "Aliado imbloqueable",
+     "consumes": [],
+     "keywords": [],
+     "produces": [
+      "combat_buff_or_attack_trigger"
+     ],
+     "triggers": [],
+     "abilities": [
+      {
+       "costs": [
+        {
+         "kind": "pay_gold"
+        }
+       ],
+       "timing": "static",
+       "effects": [
+        {
+         "owner": "own",
+         "action": "grant_unblockable",
+         "target": {
+          "races": [],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "pay_gold"
+     ],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": true,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 2
+  },
+  {
+   "card": {
+    "id": 791257196,
+    "edid": "CRPB26-146",
+    "slug": "lady-calvaur",
+    "name": "Lady Calvaur",
+    "normalizedName": "lady calvaur",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 1,
+    "typeSlug": "aliado",
+    "typeName": "Aliado",
+    "raceId": 11,
+    "raceSlug": "dragon",
+    "raceName": "Dragón",
+    "rarityId": 1,
+    "raritySlug": "legendaria",
+    "rarityName": "Legendaria",
+    "cost": 7,
+    "damage": 7,
+    "ability": "Imbloqueable. Cuando entra en juego, destierra hasta dos cartas oponentes en juego que no sean Oros. En tu Fase de Vigilia, si este Aliado está en tu Cementerio, puedes destruir un Aliado de raza Dragón que controles para ponerlo en tu Mano.",
+    "flavour": "La semidragón de ojos ígneos, reinaba sobre torres calcinadas y corazones rotos. Su aliento era fuego, pero más ardían sus palabras.",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "crpb-2026",
+    "printings": [
+     "Espada Sagrada",
+     "Colmillos de Avalón",
+     "Buy a Box Colección Racial 2026 (CRPB26)"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://blog.myl.cl/wp-content/uploads/2026/10/CRPB26_146.png",
+    "semantics": {
+     "roles": [
+      "evasion_unblockable",
+      "exile",
+      "sacrifice_outlet"
+     ],
+     "zones": [
+      "mano",
+      "cementerio"
+     ],
+     "source": "llm",
+     "summary": "Imbloqueable · Exilio rival · Autorrecursión",
+     "consumes": [
+      "leave_or_death_value",
+      "graveyard_fuel",
+      "gold_ramp"
+     ],
+     "keywords": [
+      "imbloqueable",
+      "exhumar_cementerio"
+     ],
+     "produces": [
+      "sac_ally_outlet",
+      "graveyard_payoff",
+      "high_cost_finisher",
+      "etb_value",
+      "combat_evasion_or_haste"
+     ],
+     "triggers": [
+      "on_enter",
+      "vigilia_activated",
+      "from_graveyard"
+     ],
+     "abilities": [
+      {
+       "costs": [],
+       "timing": "on_enter",
+       "effects": [],
+       "condition": {
+        "requiresNameToken": "oponentes"
+       },
+       "sideEffects": []
+      },
+      {
+       "costs": [
+        {
+         "kind": "destroy_own",
+         "target": {
+          "races": [
+           "dragon"
+          ],
+          "maxCost": null,
+          "minCost": null,
+          "subtypes": [],
+          "cardTypes": [
+           "aliado"
+          ],
+          "requiredNameToken": null
+         }
+        }
+       ],
+       "timing": "from_graveyard",
+       "effects": [],
+       "sideEffects": []
+      }
+     ],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [
+       "dragon"
+      ],
+      "requiredSubtypes": [],
+      "requiredNameToken": "oponentes",
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [
+      "sac_ally_own"
+     ],
+     "sacrificeOutlets": [
+      {
+       "action": "destroy",
+       "targetType": "aliado",
+       "maxStrength": null,
+       "targetRaces": [
+        "dragon"
+       ],
+       "fromGraveyard": true
+      }
+     ],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 3
+  },
+  {
+   "card": {
+    "id": 854408431,
+    "edid": "REIKO-MYL-0365",
+    "slug": "diadema-feerica",
+    "name": "Diadema Feerica",
+    "normalizedName": "diadema feerica",
+    "editionId": 19,
+    "editionSlug": "espada-sagrada",
+    "editionTitle": "Espada Sagrada",
+    "typeId": 5,
+    "typeSlug": "oro",
+    "typeName": "Oro",
+    "raceId": 0,
+    "raceSlug": "noraza",
+    "raceName": "Sin Raza",
+    "rarityId": 4,
+    "raritySlug": "real",
+    "rarityName": "Real",
+    "cost": null,
+    "damage": null,
+    "ability": "Sólo puede activar una Diadema Feérica por turno. Si controlas 2 o más Aliados de una misma raza, puedes pagar Diadema Feérica para barajar una carta de tu Cementerio en tu Mazo Castillo.",
+    "flavour": "",
+    "keywordsMask": 0,
+    "isUnique": false,
+    "isBasicGold": false,
+    "isRework": false,
+    "isOroInicial": false,
+    "banStatus": "legal",
+    "banLimit": null,
+    "subtypes": "",
+    "sourceTag": "reiko-pbx",
+    "printings": [
+     "Espada Sagrada",
+     "Leyendas PB 4.0"
+    ],
+    "maxCopies": 3,
+    "imageUrl": "https://steamusercontent-a.akamaihd.net/ugc/13351567183731313681/5E8B41B7BE03C1CFED2A5CFD34767368904EFEE5/",
+    "semantics": {
+     "roles": [
+      "recycle_deck"
+     ],
+     "zones": [
+      "cementerio",
+      "mazo_castillo"
+     ],
+     "source": "llm",
+     "summary": "Recycle cementerio (raza común)",
+     "consumes": [],
+     "keywords": [],
+     "produces": [],
+     "triggers": [],
+     "abilities": [],
+     "rampSpecs": [],
+     "restrictions": {
+      "requiredRaces": [],
+      "requiredSubtypes": [],
+      "requiredNameToken": null,
+      "requiresCardTypes": []
+     },
+     "schemaVersion": 8,
+     "selfExileCost": false,
+     "recursionSpecs": [],
+     "activationCosts": [],
+     "sacrificeOutlets": [],
+     "grantsUnblockable": false,
+     "leaveTriggerEvents": [],
+     "referencedSubtypes": []
+    }
+   },
+   "quantity": 1
+  }
+ ]
+}
