@@ -33,17 +33,17 @@ const saveDeckSchema = z.object({
   name: z.string().trim().min(1, "El nombre del mazo es obligatorio").max(120),
   description: z.string().trim().max(500).default(""),
   format: formatSchema,
-  cards: z.array(cardItemSchema).max(200),
+  cards: z.array(cardItemSchema).max(300),
 });
 
 const analyzeSchema = z.object({
   format: formatSchema,
-  cards: z.array(cardItemSchema).max(200),
+  cards: z.array(cardItemSchema).max(300),
 });
 
 const exportTextSchema = z.object({
   name: z.string().trim().min(1).max(120).default("Mazo Primer Bloque"),
-  cards: z.array(cardItemSchema).max(200),
+  cards: z.array(cardItemSchema).max(300),
 });
 
 const importTextSchema = z.object({

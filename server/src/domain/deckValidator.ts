@@ -158,10 +158,14 @@ export function validatePrimerBloqueDeck(
   const totalCards = entries.reduce((sum, entry) => sum + entry.quantity, 0);
 
   if (totalCards !== PRIMER_BLOQUE_DECK_SIZE) {
+    const diff = totalCards - PRIMER_BLOQUE_DECK_SIZE;
     issues.push({
       code: "DECK_SIZE_MISMATCH",
       severity: "error",
-      message: `El mazo debe tener exactamente ${PRIMER_BLOQUE_DECK_SIZE} cartas; actualmente tiene ${totalCards}.`,
+      message:
+        diff > 0
+          ? `Mazo inválido: tiene ${totalCards} cartas (sobran ${diff} sobre el límite de ${PRIMER_BLOQUE_DECK_SIZE}). Puedes guardarlo y analizarlo mientras vas sacando cartas.`
+          : `El mazo debe tener exactamente ${PRIMER_BLOQUE_DECK_SIZE} cartas; actualmente tiene ${totalCards} (faltan ${-diff}).`,
       currentCount: totalCards,
       maxAllowed: PRIMER_BLOQUE_DECK_SIZE,
     });

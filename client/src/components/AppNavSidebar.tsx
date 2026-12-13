@@ -216,10 +216,15 @@ export function AppNavSidebar({
                     </span>
                     <span
                       className={`text-[10px] font-semibold tabular-nums ${
-                        activeDeckCardCount === 50 ? "text-emerald-400" : "text-amber-300"
+                        activeDeckCardCount === 50
+                          ? "text-emerald-400"
+                          : activeDeckCardCount > 50
+                            ? "text-rose-400"
+                            : "text-amber-300"
                       }`}
                     >
                       {activeDeckCardCount}/50
+                      {activeDeckCardCount > 50 ? " · Inválido" : ""}
                     </span>
                   </div>
                   <p

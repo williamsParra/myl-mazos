@@ -484,10 +484,13 @@ export function DecksManagerView({
                           className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                             isComplete
                               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                              : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                              : deck.totalCards > 50
+                                ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
+                                : "border-amber-500/35 bg-amber-500/10 text-amber-200"
                           }`}
                         >
                           {deck.totalCards}/50
+                          {deck.totalCards > 50 ? ` · Inválido (+${deck.totalCards - 50})` : ""}
                         </span>
                       </div>
 
@@ -628,10 +631,13 @@ export function DecksManagerView({
                         className={`rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${
                           totalSelectedCards === 50
                             ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                            : "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                            : totalSelectedCards > 50
+                              ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
+                              : "border-amber-500/40 bg-amber-500/15 text-amber-200"
                         }`}
                       >
                         {totalSelectedCards}/50 cartas
+                        {totalSelectedCards > 50 ? ` · Inválido (+${totalSelectedCards - 50})` : ""}
                       </span>
                       {selectedDetail.validation.isValid ? (
                         <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">

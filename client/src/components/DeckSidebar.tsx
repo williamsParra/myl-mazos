@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Trash2,
   Upload,
+  X,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
@@ -45,6 +46,7 @@ interface DeckSidebarProps {
   onDeleteDeck: () => void;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
+  onRemoveAll?: (cardId: number) => void;
   onInspect: (card: CardDTO) => void;
   onOpenExport: () => void;
   onOpenImport: () => void;
@@ -72,6 +74,7 @@ export function DeckSidebar({
   onDeleteDeck,
   onAdd,
   onRemove,
+  onRemoveAll,
   onInspect,
   onOpenExport,
   onOpenImport,
@@ -108,7 +111,7 @@ export function DeckSidebar({
           <option value="">— Mazo sin guardar ({savedDecks.length} guardados) —</option>
           {savedDecks.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name} ({d.totalCards}/50)
+              {d.name} ({d.totalCards}/50{d.totalCards > 50 ? " · Inválido" : ""})
             </option>
           ))}
         </select>
@@ -183,21 +186,28 @@ export function DeckSidebar({
 
       {/* Barra de progreso 50 cartas + métricas TAR/DAR */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-slate-300">
             Mazo Castillo ({getFormatLabel(format)})
           </span>
-          <span
-            className={`font-bold tabular-nums ${
-              totalCards === 50
-                ? "text-emerald-400"
-                : totalCards > 50
-                  ? "text-rose-400"
-                  : "text-amber-400"
-            }`}
-          >
-            {totalCards} / 50
-          </span>
+          <div className="flex items-center gap-1.5">
+            {totalCards > 50 && (
+              <span className="rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-300">
+                Inválido (+{totalCards - 50})
+              </span>
+            )}
+            <span
+              className={`font-bold tabular-nums ${
+                totalCards === 50
+                  ? "text-emerald-400"
+                  : totalCards > 50
+                    ? "text-rose-400"
+                    : "text-amber-400"
+              }`}
+            >
+              {totalCards} / 50
+            </span>
+          </div>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
           <div
@@ -413,6 +423,17 @@ export function DeckSidebar({
                         >
                           <Plus className="h-3 w-3" />
                         </button>
+                        {onRemoveAll && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveAll(entry.card.id)}
+                            className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
+                            title={`Quitar todas las copias de ${entry.card.name}`}
+                            aria-label={`Quitar todas las copias de ${entry.card.name}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
                       </div>
                     </li>
                   );

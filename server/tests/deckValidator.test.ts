@@ -300,6 +300,17 @@ test("rechaza un mazo con un tamaño distinto de 50 cartas", () => {
   assert.equal(issue.severity, "error");
   assert.equal(issue.currentCount, 49);
   assert.equal(issue.maxAllowed, 50);
+
+  // Mazo borrador con más de 50 cartas (ej. 65) se acepta para editar/guardar pero se marca inválido
+  const overDeck = buildRacialDeck();
+  fillWithDragonAllies(overDeck, 15);
+  const overResult = validatePrimerBloqueDeck(overDeck);
+  const overIssue = overResult.issues.find((item) => item.code === "DECK_SIZE_MISMATCH");
+  assert.equal(overResult.isValid, false);
+  assert.equal(overResult.totalCards, 65);
+  assert.ok(overIssue);
+  assert.equal(overIssue.severity, "error");
+  assert.match(overIssue.message, /sobran 15/i);
 });
 
 test("rechaza cantidades inválidas", () => {

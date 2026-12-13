@@ -311,6 +311,10 @@ export function App() {
     );
   }, []);
 
+  const handleRemoveCardAll = useCallback((cardId: number) => {
+    setDeckEntries((prev) => prev.filter((e) => e.card.id !== cardId));
+  }, []);
+
   const handleSelectSavedDeck = useCallback(
     async (id: string): Promise<boolean> => {
       try {
@@ -995,6 +999,7 @@ export function App() {
                     onDeleteDeck={handleDeleteDeck}
                     onAdd={handleAddCard}
                     onRemove={handleRemoveCard}
+                    onRemoveAll={handleRemoveCardAll}
                     onInspect={setInspectedCard}
                     onOpenExport={handleOpenExport}
                     onOpenImport={() => setIoModalMode("import")}
