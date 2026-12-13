@@ -16,6 +16,11 @@ import type {
   ImportTextResult,
   SyncReport,
 } from "../types/myl";
+import type {
+  AnalyticsOptions,
+  DeckAnalyticsReport,
+  DeckComparisonReport,
+} from "../types/analytics";
 
 export interface CardQueryParams {
   q?: string;
@@ -156,6 +161,39 @@ export const mylApi = {
     return apiFetch<DeckDeepAnalyzeResponse>("/api/decks/deep-analyze", {
       method: "POST",
       body: JSON.stringify({ cards, format }),
+      signal,
+    });
+  },
+
+  analyzeDeckAnalytics(
+    payload: {
+      name?: string;
+      format: DeckFormatMode;
+      cards: Array<{ cardId: number; quantity: number }>;
+      options?: Partial<AnalyticsOptions>;
+      includeSimulation?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<DeckAnalyticsReport> {
+    return apiFetch<DeckAnalyticsReport>("/api/decks/analytics", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    });
+  },
+
+  compareDecksAnalytics(
+    payload: {
+      a: { name?: string; format: DeckFormatMode; cards: Array<{ cardId: number; quantity: number }> };
+      b: { name?: string; format: DeckFormatMode; cards: Array<{ cardId: number; quantity: number }> };
+      options?: Partial<AnalyticsOptions>;
+      includeSimulation?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<DeckComparisonReport> {
+    return apiFetch<DeckComparisonReport>("/api/decks/compare", {
+      method: "POST",
+      body: JSON.stringify(payload),
       signal,
     });
   },

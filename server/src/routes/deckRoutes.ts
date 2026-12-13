@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { normalizeCardName } from "../domain/cardClassifier.js";
+import { analyzeDeckAnalytics, compareDecksAnalytics } from "../domain/analytics/index.js";
 import { analyzeDeckDeep, detectDeckPrimaryRaceAndEdition } from "../domain/deckAnalyzer.js";
 import { calculateDeckStats } from "../domain/deckStats.js";
 import { exportDeckToText, parseDeckText } from "../domain/deckTextCodec.js";
@@ -39,6 +40,42 @@ const saveDeckSchema = z.object({
 const analyzeSchema = z.object({
   format: formatSchema,
   cards: z.array(cardItemSchema).max(300),
+});
+
+const analyticsOptionsSchema = z
+  .object({
+    onThePlay: z.boolean().optional(),
+    handSize: z.number().int().min(1).max(12).optional(),
+    maxHandSize: z.number().int().min(1).max(15).optional(),
+    maxTurns: z.number().int().min(1).max(20).optional(),
+    simulations: z.number().int().min(100).max(20_000).optional(),
+    seed: z.number().int().min(0).max(2_147_483_647).optional(),
+    mulliganPolicy: z.enum(["none", "basic"]).optional(),
+    opponentCastleSize: z.number().int().min(10).max(60).optional(),
+  })
+  .optional();
+
+const analyticsDeckRequestSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  format: formatSchema,
+  cards: z.array(cardItemSchema).max(300),
+  options: analyticsOptionsSchema,
+  includeSimulation: z.boolean().optional(),
+});
+
+const compareDecksRequestSchema = z.object({
+  a: z.object({
+    name: z.string().trim().max(120).optional(),
+    format: formatSchema,
+    cards: z.array(cardItemSchema).max(300),
+  }),
+  b: z.object({
+    name: z.string().trim().max(120).optional(),
+    format: formatSchema,
+    cards: z.array(cardItemSchema).max(300),
+  }),
+  options: analyticsOptionsSchema,
+  includeSimulation: z.boolean().optional(),
 });
 
 const exportTextSchema = z.object({
@@ -178,6 +215,83 @@ deckRouter.post("/decks/deep-analyze", async (req, res, next) => {
       stats: calculateDeckStats(entries),
       analysis: analyzeDeckDeep(entries, parsed.data.format, candidates),
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deckRouter.post("/decks/analytics", async (req, res, next) => {
+  try {
+    const parsed = analyticsDeckRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Payload de analítica inválido", details: parsed.error.flatten() });
+      return;
+    }
+
+    const { entries, missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
+    if (missingIds.length > 0) {
+      res.status(400).json({
+        error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,
+      });
+      return;
+    }
+
+    const report = analyzeDeckAnalytics({
+      entries,
+      format: parsed.data.format,
+      name: parsed.data.name ?? null,
+      options: parsed.data.options,
+      includeSimulation: parsed.data.includeSimulation ?? true,
+    });
+    res.json(report);
+  } catch (err) {
+    next(err);
+  }
+});
+
+deckRouter.post("/decks/compare", async (req, res, next) => {
+  try {
+    const parsed = compareDecksRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Payload de comparación inválido", details: parsed.error.flatten() });
+      return;
+    }
+
+    const [resolvedA, resolvedB] = await Promise.all([
+      resolveCardEntries(parsed.data.a.cards),
+      resolveCardEntries(parsed.data.b.cards),
+    ]);
+
+    if (resolvedA.overflowCardIds.length > 0 || resolvedB.overflowCardIds.length > 0) {
+      res.status(400).json({ error: "Cantidad acumulada excede el máximo permitido (50)." });
+      return;
+    }
+    if (resolvedA.missingIds.length > 0 || resolvedB.missingIds.length > 0) {
+      res.status(400).json({ error: "Una o más cartas no existen en el catálogo local." });
+      return;
+    }
+
+    const comparison = compareDecksAnalytics({
+      a: {
+        entries: resolvedA.entries,
+        format: parsed.data.a.format,
+        name: parsed.data.a.name ?? "Mazo A",
+      },
+      b: {
+        entries: resolvedB.entries,
+        format: parsed.data.b.format,
+        name: parsed.data.b.name ?? "Mazo B",
+      },
+      options: parsed.data.options,
+      includeSimulation: parsed.data.includeSimulation ?? true,
+    });
+    res.json(comparison);
   } catch (err) {
     next(err);
   }
