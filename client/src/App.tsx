@@ -537,16 +537,23 @@ export function App() {
     }
   }, [activeDeckId, deckEntries, loadCards, loadMetaAndDecks, showToast]);
 
+  const handleExportSpecificDeck = useCallback(
+    async (name: string, cardsToExport: DeckCardEntry[]) => {
+      try {
+        const payload = cardsToExport.map((e) => ({ cardId: e.card.id, quantity: e.quantity }));
+        const { text } = await mylApi.exportDeckText(name.trim() || "Mazo Primer Bloque", payload);
+        setExportText(text);
+        setIoModalMode("export");
+      } catch (err) {
+        showToast("error", err instanceof Error ? err.message : "Error al exportar texto");
+      }
+    },
+    [showToast],
+  );
+
   const handleOpenExport = useCallback(async () => {
-    try {
-      const payload = deckEntries.map((e) => ({ cardId: e.card.id, quantity: e.quantity }));
-      const { text } = await mylApi.exportDeckText(deckName.trim() || "Mazo Primer Bloque", payload);
-      setExportText(text);
-      setIoModalMode("export");
-    } catch (err) {
-      showToast("error", err instanceof Error ? err.message : "Error al exportar texto");
-    }
-  }, [deckEntries, deckName, showToast]);
+    await handleExportSpecificDeck(deckName, deckEntries);
+  }, [deckEntries, deckName, handleExportSpecificDeck]);
 
   const handleImportText = useCallback(
     async (rawText: string) => {
@@ -715,6 +722,10 @@ export function App() {
               onAnalyzeActiveDeck={() => setAnalyzerOpen(true)}
               onContinueActiveDeck={() => setActiveNavTab("catalog")}
               onSaveActiveDeck={() => void handleSaveDeck()}
+              onInspectCard={setInspectedCard}
+              onExportDeck={(name, cardsToExport) =>
+                void handleExportSpecificDeck(name, cardsToExport)
+              }
               onUpdateDeckMeta={handleQuickUpdateDeckMeta}
               onDuplicateDeck={handleDuplicateDeck}
               onDeleteDeck={handleDeleteSavedDeckById}

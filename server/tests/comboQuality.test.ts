@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { validateAtomicAbilitiesQuality } from "../src/domain/atomicAbilityParser.js";
 import { parseCardSemantics } from "../src/domain/cardSemanticsParser.js";
+import {
+  detectMultiCardEnginesForDeck,
+  exploreEnginesForCard,
+} from "../src/domain/multiCardEngine.js";
 import { evaluateCardPair, exploreCombosForCard } from "../src/domain/synergyEngine.js";
 import type { CardDTO } from "../src/types/domain.js";
 
@@ -712,4 +716,60 @@ test("Golden Set v8 (Feedback real del usuario) — 8 reglas mecánicas verifica
   // 7. Motor de Cementerio: NO Producir Terremoto ni Tótem del Lobo con Lady Calvaur
   assert.equal(evaluateCardPair(LADY_CALVAUR, LADY_CALVAUR.semantics!, PRODUCIR_TERREMOTO, PRODUCIR_TERREMOTO.semantics!), null);
   assert.equal(evaluateCardPair(LADY_CALVAUR, LADY_CALVAUR.semantics!, TOTEM_LOBO, TOTEM_LOBO.semantics!), null);
+});
+
+test("Motor Multi-Carta (3+ cartas) detecta cadenas completas y piezas faltantes del catálogo", () => {
+  const deckEntries = [
+    { card: NATHAIR_TEINE, quantity: 3 },
+    { card: ORIUM, quantity: 3 },
+    { card: LADY_CALVAUR, quantity: 2 },
+    { card: DRAIG_IFANC, quantity: 3 },
+  ];
+  const catalog = [
+    TESORO_DE_MOWA,
+    DRACO_AGUILA,
+    DRACO_INVERNESS,
+    EXCALIBUR,
+    DRACO_PUTRIDO,
+    DRAGONES,
+    FIESTA_DE_MAYO,
+    HERRERO,
+  ];
+
+  const engines = detectMultiCardEnginesForDeck(
+    deckEntries,
+    catalog,
+    "racial-edicion",
+    "dragon",
+    "espada-sagrada",
+    6,
+  );
+
+  assert.ok(engines.length >= 2, `Esperaba al menos 2 motores multi-carta, encontré ${engines.length}`);
+
+  const nathairEngine = engines.find((e) => e.anchorCardId === NATHAIR_TEINE.id);
+  assert.ok(nathairEngine, "Debe detectar el Motor Nathair-Teine: Ciclo Protegido");
+  assert.equal(nathairEngine!.archetype, "Motor de Ataque Protegido + Ciclo");
+  assert.ok(nathairEngine!.pieces.length >= 4);
+  assert.ok(nathairEngine!.pieces.some((p) => p.card.name === "Tesoro de Mowa" && !p.inDeck));
+  assert.ok(nathairEngine!.pieces.some((p) => p.card.name === "Orium" && p.inDeck));
+  assert.ok(nathairEngine!.chainSteps.length >= 3);
+
+  const ladyEngine = engines.find((e) => e.anchorCardId === LADY_CALVAUR.id);
+  assert.ok(ladyEngine, "Debe detectar la Cadena Lady Calvaur: Cementerio y Salida");
+  assert.equal(ladyEngine!.archetype, "Cadena Cementerio → Sacrificio → Salida");
+  assert.ok(ladyEngine!.pieces.some((p) => p.card.name === "Excalibur"));
+  assert.ok(ladyEngine!.pieces.some((p) => p.card.name === "Draig Ifanc" && p.inDeck));
+
+  // Explorar desde una pieza (Orium) descubre el Motor Nathair-Teine completo (3+ cartas)
+  const oriumEngines = exploreEnginesForCard(
+    ORIUM,
+    [NATHAIR_TEINE, TESORO_DE_MOWA, DRACO_AGUILA, DRACO_INVERNESS, FIESTA_DE_MAYO],
+    "racial-edicion",
+    4,
+  );
+  assert.ok(
+    oriumEngines.some((e) => e.anchorCardId === NATHAIR_TEINE.id && e.pieces.length >= 4),
+    "Explorar Orium debe descubrir el Motor Nathair-Teine completo",
+  );
 });

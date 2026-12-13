@@ -10,7 +10,7 @@ export const feedbackRouter = Router();
 
 const upsertSchema = z.object({
   feedbackKey: z.string().trim().min(3).max(160),
-  kind: z.enum(["internal_combo", "recommendation", "explorer_combo", "card_note"]),
+  kind: z.enum(["internal_combo", "recommendation", "explorer_combo", "card_note", "engine"]),
   cardAId: z.number().int().positive().nullable().default(null),
   cardBId: z.number().int().positive().nullable().default(null),
   cardAName: z.string().trim().min(1).max(120),

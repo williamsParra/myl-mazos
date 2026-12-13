@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { exploreEnginesForCard } from "../domain/multiCardEngine.js";
 import { ensureCardSemantics, exploreCombosForCard } from "../domain/synergyEngine.js";
 import {
   getCandidateCardsForRecommendations,
@@ -93,11 +94,13 @@ catalogRouter.get("/cards/:id/combos", async (req, res, next) => {
     });
 
     const combos = exploreCombosForCard(card, candidates, format, 24);
+    const engines = exploreEnginesForCard(card, candidates, format, 4);
     res.json({
       card,
       format,
       totalFound: combos.length,
       combos,
+      engines,
     });
   } catch (err) {
     next(err);

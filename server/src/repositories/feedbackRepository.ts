@@ -4,7 +4,8 @@ export type ComboFeedbackKind =
   | "internal_combo"
   | "recommendation"
   | "explorer_combo"
-  | "card_note";
+  | "card_note"
+  | "engine";
 export type ComboFeedbackVerdict = "good" | "bad" | "note";
 
 export interface ComboFeedbackRecord {

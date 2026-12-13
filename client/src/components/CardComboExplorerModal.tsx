@@ -9,9 +9,11 @@ import {
   type ComboFeedbackItem,
   type ComboFeedbackVerdict,
   type DeckFormatMode,
+  type MultiCardEngine,
   type SynergyCategory,
 } from "../types/myl";
 import { ComboFeedbackControls } from "./ComboFeedbackControls";
+import { MultiCardEnginesSection } from "./MultiCardEnginesSection";
 
 interface CardComboExplorerModalProps {
   card: CardDTO | null;
@@ -100,6 +102,32 @@ export function CardComboExplorerModal({
       setFeedbackMap((prev) => ({ ...prev, [saved.feedbackKey]: saved }));
     } finally {
       setSavingKey((prev) => (prev === fbKey ? null : prev));
+    }
+  };
+
+  const handleSaveEngineFeedback = async (
+    engine: MultiCardEngine,
+    verdict: ComboFeedbackVerdict,
+    note?: string,
+  ) => {
+    setSavingKey(engine.id);
+    try {
+      const saved = await mylApi.saveComboFeedback({
+        feedbackKey: engine.id,
+        kind: "engine",
+        cardAId: engine.anchorCardId,
+        cardBId: null,
+        cardAName: engine.title,
+        cardBName: engine.pieces.map((p) => p.card.name).join(" + ").slice(0, 118),
+        category: engine.archetype,
+        explanation: engine.summary,
+        verdict,
+        note,
+        format,
+      });
+      setFeedbackMap((prev) => ({ ...prev, [saved.feedbackKey]: saved }));
+    } finally {
+      setSavingKey((prev) => (prev === engine.id ? null : prev));
     }
   };
 
@@ -285,13 +313,37 @@ export function CardComboExplorerModal({
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
               {error}
             </div>
-          ) : visibleCombos.length === 0 ? (
+          ) : visibleCombos.length === 0 && (data?.engines?.length ?? 0) === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-800 p-8 text-center text-xs text-slate-400">
               No se detectaron combos mecánicos fuertes para <strong>{card.name}</strong> en{" "}
               {getFormatLabel(format)}.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="space-y-6">
+              {categoryFilter === "all" && (data?.engines?.length ?? 0) > 0 && (
+                <MultiCardEnginesSection
+                  engines={data?.engines ?? []}
+                  format={format}
+                  deckQuantities={deckQuantities}
+                  feedbackMap={feedbackMap}
+                  savingKey={savingKey}
+                  onInspectCard={onInspectCard}
+                  onAddCard={onAddCard}
+                  onSaveFeedback={(engine, verdict, note) =>
+                    void handleSaveEngineFeedback(engine, verdict, note)
+                  }
+                  onClearFeedback={(engineId) => void handleClearFeedback(engineId)}
+                />
+              )}
+
+              {visibleCombos.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      Combinaciones Directas 1 a 1 ({visibleCombos.length})
+                    </h3>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {visibleCombos.map((m) => {
                 const qty = deckQuantities.get(m.partner.id) ?? 0;
                 const maxAllowed = getEffectiveMaxCopies(m.partner, format);
@@ -415,6 +467,9 @@ export function CardComboExplorerModal({
                   </div>
                 );
               })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { FUNCTIONAL_ROLE_META } from "./cardSemanticsParser.js";
+import { detectMultiCardEnginesForDeck } from "./multiCardEngine.js";
 import {
   detectInternalSynergies,
   ensureCardSemantics,
@@ -919,6 +920,14 @@ export function analyzeDeckDeep(
     functionalBreakdown,
   );
   const internalSynergies = detectInternalSynergies(activeEntries, 15);
+  const multiCardEngines = detectMultiCardEnginesForDeck(
+    activeEntries,
+    catalogCandidates,
+    format,
+    raceSlug,
+    editionSlug,
+    8,
+  );
   const recommendations = recommendSynergisticCards(
     activeEntries,
     catalogCandidates,
@@ -944,6 +953,7 @@ export function analyzeDeckDeep(
     tacticalProfile,
     diagnostics,
     internalSynergies,
+    multiCardEngines,
     recommendations,
   };
 }

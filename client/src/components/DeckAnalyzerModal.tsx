@@ -29,9 +29,11 @@ import {
   type DeckDeepAnalysisResult,
   type DeckFormatMode,
   type FunctionalRoleBreakdown,
+  type MultiCardEngine,
   type SynergyCategory,
 } from "../types/myl";
 import { ComboFeedbackControls } from "./ComboFeedbackControls";
+import { MultiCardEnginesSection } from "./MultiCardEnginesSection";
 
 interface DeckAnalyzerModalProps {
   open: boolean;
@@ -846,10 +848,38 @@ export function DeckAnalyzerModal({
               )}
 
               {/* ========================================================= */}
-              {/* TAB 3: COMBOS INTERNOS Y RECOMENDACIONES DEL CATÁLOGO     */}
+              {/* TAB 3: MOTORES MULTI-CARTA, COMBOS INTERNOS Y RECOMENDACIONES */}
               {/* ========================================================= */}
               {tab === "synergies" && (
                 <div className="space-y-6">
+                  {/* Motores y Paquetes Multi-Carta (3 a 5 cartas) */}
+                  {(analysis.multiCardEngines?.length ?? 0) > 0 && (
+                    <MultiCardEnginesSection
+                      engines={analysis.multiCardEngines ?? []}
+                      format={format}
+                      deckQuantities={deckQuantities}
+                      feedbackMap={feedbackMap}
+                      savingKey={savingKey}
+                      onInspectCard={onInspectCard}
+                      onAddCard={onAddCard}
+                      onSaveFeedback={(engine: MultiCardEngine, verdict, note) =>
+                        void handleSaveFeedback({
+                          feedbackKey: engine.id,
+                          kind: "engine",
+                          cardAId: engine.anchorCardId,
+                          cardBId: null,
+                          cardAName: engine.title,
+                          cardBName: engine.pieces.map((p) => p.card.name).join(" + ").slice(0, 118),
+                          category: engine.archetype,
+                          explanation: engine.summary,
+                          verdict,
+                          note,
+                        })
+                      }
+                      onClearFeedback={(engineId) => void handleClearFeedback(engineId)}
+                    />
+                  )}
+
                   {/* Combos detectados dentro del mazo */}
                   <div>
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

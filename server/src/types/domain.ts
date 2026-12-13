@@ -532,11 +532,50 @@ export interface CardComboMatch {
   signals: SynergySignal[];
 }
 
+export type EngineArchetype =
+  | "Motor de Ataque Protegido + Ciclo"
+  | "Cadena Cementerio → Sacrificio → Salida"
+  | "Paquete Desventaja → Ventaja + Evasión"
+  | "Motor Sacrificio + Salida"
+  | "Paquete Finisher Acelerado"
+  | "Paquete de Armas / Soporte"
+  | "Paquete Tribal / Subtipo";
+
+export type EnginePieceRole =
+  | "Núcleo"
+  | "Habilitador"
+  | "Protección / Evasión"
+  | "Objetivo de Ciclo"
+  | "Sacrificio / Salida"
+  | "Acelerador / Tutor"
+  | "Payoff / Remate";
+
+export interface EnginePieceDTO {
+  card: CardDTO;
+  role: EnginePieceRole;
+  inDeck: boolean;
+  reason: string;
+}
+
+export interface MultiCardEngine {
+  id: string;
+  title: string;
+  archetype: EngineArchetype;
+  score: number;
+  inDeckCount: number;
+  totalPieces: number;
+  anchorCardId: number;
+  pieces: EnginePieceDTO[];
+  chainSteps: string[];
+  summary: string;
+}
+
 export interface CardComboExplorerResponse {
   card: CardDTO;
   format: DeckFormatMode;
   totalFound: number;
   combos: CardComboMatch[];
+  engines: MultiCardEngine[];
 }
 
 export interface InternalSynergyPair {
@@ -572,6 +611,7 @@ export interface DeckDeepAnalysisResult {
   tacticalProfile: TacticalProfileResult;
   diagnostics: DeckDiagnosticItem[];
   internalSynergies: InternalSynergyPair[];
+  multiCardEngines: MultiCardEngine[];
   recommendations: CatalogRecommendation[];
 }
 
