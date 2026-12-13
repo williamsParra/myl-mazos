@@ -1,14 +1,10 @@
 import {
-  Ban,
   ChevronLeft,
   ChevronRight,
   Database,
-  Flame,
   RefreshCw,
-  Search,
   ShieldCheck,
   Sparkles,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mylApi } from "./api/mylApi";
@@ -20,6 +16,10 @@ import { DeckAnalyzerModal } from "./components/DeckAnalyzerModal";
 import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
 import { DecksManagerView } from "./components/DecksManagerView";
+import {
+  CardSearchFilterBar,
+  type CardSearchFiltersState,
+} from "./components/shared/CardSearchFilterBar";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
@@ -56,6 +56,7 @@ export function App() {
   const [typeFilter, setTypeFilter] = useState("");
   const [raceFilter, setRaceFilter] = useState("");
   const [costFilter, setCostFilter] = useState("");
+  const [damageFilter, setDamageFilter] = useState("");
   const [subtypeFilter, setSubtypeFilter] = useState("");
   const [hideBanned, setHideBanned] = useState(false);
   const [onlyReworks, setOnlyReworks] = useState(false);
@@ -207,6 +208,7 @@ export function App() {
             type: typeFilter || undefined,
             race: raceFilter || undefined,
             cost: costFilter || undefined,
+            damage: damageFilter || undefined,
             subtype: subtypeFilter || undefined,
             hideBanned: hideBanned || undefined,
             onlyReworks: onlyReworks || undefined,
@@ -234,6 +236,7 @@ export function App() {
     },
     [
       costFilter,
+      damageFilter,
       debouncedQuery,
       editionFilter,
       hideBanned,
@@ -513,30 +516,12 @@ export function App() {
     setTypeFilter("");
     setRaceFilter("");
     setCostFilter("");
+    setDamageFilter("");
     setSubtypeFilter("");
     setHideBanned(false);
     setOnlyReworks(false);
     setPage(1);
   };
-
-  const hasActiveFilters = Boolean(
-    searchInput ||
-      editionFilter ||
-      typeFilter ||
-      raceFilter ||
-      costFilter ||
-      subtypeFilter ||
-      hideBanned ||
-      onlyReworks,
-  );
-
-  const visibleRaces = useMemo(() => {
-    const allRaces = meta?.races ?? [];
-    if (!editionFilter) return allRaces;
-    const allowed = RACES_BY_EDITION[editionFilter];
-    if (!allowed) return allRaces;
-    return allRaces.filter((r) => allowed.has(r.slug));
-  }, [editionFilter, meta?.races]);
 
   const banlistDateLabel = meta?.banlistMeta?.updatedAt
     ? new Date(meta.banlistMeta.updatedAt).toLocaleDateString("es-CL")
@@ -707,165 +692,39 @@ export function App() {
             </div>
           )}
 
-          {/* Barra de filtros */}
-          <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-6">
-              <div className="relative sm:col-span-2">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Buscar por nombre (ej. Espina de Serpiente), arquetipo o habilidad..."
-                  className="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
-                />
-              </div>
-
-              <select
-                value={editionFilter}
-                onChange={(e) => {
-                  const nextEd = e.target.value;
-                  setEditionFilter(nextEd);
-                  if (nextEd && raceFilter && !RACES_BY_EDITION[nextEd]?.has(raceFilter)) {
-                    setRaceFilter("");
-                  }
-                  setPage(1);
-                }}
-                className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="">Todas las ediciones ({meta?.editions.length ?? 0})</option>
-                {meta?.editions.map((ed) => (
-                  <option key={ed.slug} value={ed.slug}>
-                    {ed.title} ({ed.cardCount})
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="">Todos los tipos</option>
-                {meta?.types.map((t) => (
-                  <option key={t.slug} value={t.slug}>
-                    {t.name} {t.cardCount !== undefined ? `(${t.cardCount})` : ""}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={raceFilter}
-                onChange={(e) => {
-                  setRaceFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="">
-                  {editionFilter ? "Razas del bloque" : `Todas las razas (${visibleRaces.length})`}
-                </option>
-                {visibleRaces.map((r) => (
-                  <option key={r.slug} value={r.slug}>
-                    {r.name} {r.cardCount !== undefined ? `(${r.cardCount})` : ""}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={costFilter}
-                onChange={(e) => {
-                  setCostFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="">Cualquier coste</option>
-                {[0, 1, 2, 3, 4, 5].map((c) => (
-                  <option key={c} value={String(c)}>
-                    Coste {c}
-                  </option>
-                ))}
-                <option value="6+">Coste 6+</option>
-              </select>
-            </div>
-
-            {/* Filtros rápidos (Arquetipos / Reworks / Ocultar prohibidas) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                {(meta?.subtypes?.length ? meta.subtypes : ["Draco", "Sir", "Goblin", "Amazona", "Musa", "Minotauro"]).map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => {
-                        setSubtypeFilter((prev) => (prev === st ? "" : st));
-                        setPage(1);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                        subtypeFilter === st
-                          ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                          : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
-                      }`}
-                    >
-                      <Flame className="h-3 w-3 text-amber-400" />
-                      {st}
-                    </button>
-                  ),
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlyReworks((v) => !v);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    onlyReworks
-                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
-                  }`}
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                  Solo Reworks
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHideBanned((v) => !v);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                    hideBanned
-                      ? "border-rose-400 bg-rose-500/20 text-rose-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
-                  }`}
-                >
-                  <Ban className="h-3.5 w-3.5 text-rose-400" />
-                  Ocultar prohibidas
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3 text-xs text-slate-400">
-                <span>
-                  Mostrando <strong className="tabular-nums text-slate-200">{cards.length}</strong> de{" "}
-                  <strong className="tabular-nums text-slate-200">{totalCardsFound}</strong> cartas
-                </span>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Limpiar
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          {/* Barra de filtros homologada */}
+          <CardSearchFilterBar
+            meta={meta}
+            filters={{
+              q: searchInput,
+              edition: editionFilter,
+              type: typeFilter,
+              race: raceFilter,
+              cost: costFilter,
+              damage: damageFilter,
+              subtype: subtypeFilter,
+              onlyReworks,
+              hideBanned,
+            }}
+            onChange={(patch: Partial<CardSearchFiltersState>) => {
+              if (patch.q !== undefined) setSearchInput(patch.q);
+              if (patch.edition !== undefined) setEditionFilter(patch.edition);
+              if (patch.type !== undefined) setTypeFilter(patch.type);
+              if (patch.race !== undefined) setRaceFilter(patch.race);
+              if (patch.cost !== undefined) setCostFilter(patch.cost);
+              if (patch.damage !== undefined) setDamageFilter(patch.damage);
+              if (patch.subtype !== undefined) setSubtypeFilter(patch.subtype);
+              if (patch.onlyReworks !== undefined) setOnlyReworks(patch.onlyReworks);
+              if (patch.hideBanned !== undefined) setHideBanned(patch.hideBanned);
+              if (patch.q === undefined) setPage(1);
+            }}
+            onClear={() => {
+              clearFilters();
+              setDamageFilter("");
+            }}
+            totalFound={totalCardsFound}
+            shownCount={cards.length}
+          />
 
           {/* Grilla de cartas */}
           <CardGrid

@@ -23,6 +23,7 @@ export interface CardQueryFilters {
   race?: string;
   rarity?: string;
   cost?: string;
+  damage?: string;
   subtype?: string;
   banStatus?: BanStatus;
   hideBanned?: boolean;
@@ -353,6 +354,18 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
       if (!Number.isNaN(parsedCost)) {
         const p = pushParam(parsedCost);
         conditions.push(`c.cost = ${p}`);
+      }
+    }
+  }
+
+  if (filters.damage !== undefined && filters.damage !== "") {
+    if (filters.damage === "6+") {
+      conditions.push("c.damage >= 6");
+    } else {
+      const parsedDamage = Number.parseInt(filters.damage, 10);
+      if (!Number.isNaN(parsedDamage)) {
+        const p = pushParam(parsedDamage);
+        conditions.push(`c.damage = ${p}`);
       }
     }
   }

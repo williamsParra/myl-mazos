@@ -5,9 +5,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { mylApi } from "../../api/mylApi";
@@ -17,6 +15,11 @@ import type {
   CatalogMetaResponse,
   DeckFormatMode,
 } from "../../types/myl";
+import {
+  CardSearchFilterBar,
+  EMPTY_CARD_FILTERS,
+  type CardSearchFiltersState,
+} from "../shared/CardSearchFilterBar";
 
 interface InlineCardBrowserProps {
   meta: CatalogMetaResponse | null;
@@ -38,26 +41,6 @@ interface InlineCardBrowserProps {
   onRemoveCard: (cardId: number) => void;
   onInspectCard: (card: CardDTO) => void;
 }
-
-const COST_PIPS: Array<{ value: number | null; label: string }> = [
-  { value: null, label: "Todos" },
-  { value: 0, label: "0" },
-  { value: 1, label: "1" },
-  { value: 2, label: "2" },
-  { value: 3, label: "3" },
-  { value: 4, label: "4" },
-  { value: 5, label: "5" },
-  { value: 6, label: "6+" },
-];
-
-const QUICK_TYPES: Array<{ slug: string; label: string }> = [
-  { slug: "", label: "Todos" },
-  { slug: "aliado", label: "Aliado" },
-  { slug: "talisman", label: "Talismán" },
-  { slug: "oro", label: "Oro" },
-  { slug: "arma", label: "Arma" },
-  { slug: "totem", label: "Tótem" },
-];
 
 function getEffectiveMax(card: CardDTO, format: DeckFormatMode): number {
   if (format === "libre") {
@@ -84,14 +67,9 @@ export function InlineCardBrowser({
   onRemoveCard,
   onInspectCard,
 }: InlineCardBrowserProps) {
-  const [searchInput, setSearchInput] = useState("");
+  const [filters, setFilters] = useState<CardSearchFiltersState>(EMPTY_CARD_FILTERS);
   const [debouncedQ, setDebouncedQ] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
-  const [editionFilter, setEditionFilter] = useState("");
-  const [raceFilter, setRaceFilter] = useState("");
-  const [costFilter, setCostFilter] = useState<number | null>(null);
   const [onlyCompatible, setOnlyCompatible] = useState(false);
-  const [hideBanned, setHideBanned] = useState(true);
   const [page, setPage] = useState(1);
 
   const [cards, setCards] = useState<CardDTO[]>([]);
@@ -101,24 +79,38 @@ export function InlineCardBrowser({
   const [error, setError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
 
-  // Debounce búsqueda de texto
+  // Debounce solo para el campo de texto
   useEffect(() => {
     const id = window.setTimeout(() => {
-      setDebouncedQ(searchInput.trim());
+      setDebouncedQ(filters.q.trim());
       setPage(1);
     }, 200);
     return () => window.clearTimeout(id);
-  }, [searchInput]);
+  }, [filters.q]);
+
+  const handleFilterChange = (patch: Partial<CardSearchFiltersState>) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+    if (patch.q === undefined) {
+      setPage(1);
+    }
+  };
+
+  const handleClearFilters = () => {
+    setFilters(EMPTY_CARD_FILTERS);
+    setDebouncedQ("");
+    setOnlyCompatible(false);
+    setPage(1);
+  };
 
   const effectiveEdition =
     onlyCompatible && format === "racial-edicion" && detectedEditionSlug
       ? detectedEditionSlug
-      : editionFilter;
+      : filters.edition;
 
   const effectiveRace =
-    onlyCompatible && typeFilter === "aliado" && detectedRaceSlug
+    onlyCompatible && filters.type === "aliado" && detectedRaceSlug
       ? detectedRaceSlug
-      : raceFilter;
+      : filters.race;
 
   const fetchCards = useCallback(async () => {
     setLoading(true);
@@ -127,29 +119,26 @@ export function InlineCardBrowser({
       const pageSize = layout === "bottom" ? 24 : 18;
       const res = await mylApi.getCards({
         q: debouncedQ || undefined,
-        type: typeFilter || undefined,
         edition: effectiveEdition || undefined,
+        type: filters.type || undefined,
         race: effectiveRace || undefined,
-        hideBanned: hideBanned && format !== "libre",
+        cost: filters.cost || undefined,
+        damage: filters.damage || undefined,
+        subtype: filters.subtype || undefined,
+        onlyReworks: filters.onlyReworks || undefined,
+        hideBanned: filters.hideBanned && format !== "libre",
         page,
         pageSize,
       });
 
-      // Filtro adicional en cliente para coste exacto / 6+ y compatibilidad racial
-      let filtered = res.items;
-      if (costFilter !== null) {
-        filtered = filtered.filter((c) => {
-          const cost = c.cost ?? -1;
-          return costFilter === 6 ? cost >= 6 : cost === costFilter;
-        });
-      }
+      let items = res.items;
       if (onlyCompatible && detectedRaceSlug && format !== "libre") {
-        filtered = filtered.filter(
+        items = items.filter(
           (c) => c.typeSlug !== "aliado" || c.raceSlug === detectedRaceSlug,
         );
       }
 
-      setCards(filtered);
+      setCards(items);
       setTotal(res.total);
       setTotalPages(Math.max(1, res.totalPages));
     } catch (err) {
@@ -159,14 +148,17 @@ export function InlineCardBrowser({
     }
   }, [
     debouncedQ,
-    typeFilter,
     effectiveEdition,
     effectiveRace,
-    hideBanned,
+    filters.type,
+    filters.cost,
+    filters.damage,
+    filters.subtype,
+    filters.onlyReworks,
+    filters.hideBanned,
     format,
     page,
     layout,
-    costFilter,
     onlyCompatible,
     detectedRaceSlug,
   ]);
@@ -174,25 +166,6 @@ export function InlineCardBrowser({
   useEffect(() => {
     void fetchCards();
   }, [fetchCards, retryTick]);
-
-  const hasFilters =
-    searchInput !== "" ||
-    typeFilter !== "" ||
-    editionFilter !== "" ||
-    raceFilter !== "" ||
-    costFilter !== null ||
-    onlyCompatible;
-
-  const clearFilters = () => {
-    setSearchInput("");
-    setDebouncedQ("");
-    setTypeFilter("");
-    setEditionFilter("");
-    setRaceFilter("");
-    setCostFilter(null);
-    setOnlyCompatible(false);
-    setPage(1);
-  };
 
   const isDraggingFromDeck = dragging?.source === "deck";
 
@@ -222,149 +195,26 @@ export function InlineCardBrowser({
         </div>
       )}
 
-      {/* Cabecera de búsqueda y filtros */}
-      <div className="shrink-0 space-y-2.5 border-b border-[#23232A] p-3">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Buscar carta o habilidad…"
-              aria-label="Buscar carta o habilidad"
-              className="w-full rounded-md border border-[#23232A] bg-[#0B0B0D] py-1.5 pl-8 pr-7 text-xs text-[#F4F4F6] placeholder-[#71717A] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#F4F4F6]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          {(detectedRaceSlug || detectedEditionSlug) && format !== "libre" && (
-            <button
-              type="button"
-              onClick={() => {
-                setOnlyCompatible((v) => !v);
-                setPage(1);
-              }}
-              className={`shrink-0 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors duration-150 ${
-                onlyCompatible
-                  ? "border-[#E5A93B] bg-[#E5A93B]/15 text-[#E5A93B]"
-                  : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
-              }`}
-              title="Filtrar automáticamente cartas compatibles con la raza y edición de este mazo"
-            >
-              Compatibles
-            </button>
-          )}
-        </div>
-
-        {/* Filtros rápidos de Tipo */}
-        <div className="flex flex-wrap items-center gap-1">
-          {QUICK_TYPES.map((t) => {
-            const active = typeFilter === t.slug;
-            return (
-              <button
-                key={t.slug || "all"}
-                type="button"
-                onClick={() => {
-                  setTypeFilter(t.slug);
-                  setPage(1);
-                }}
-                className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
-                  active
-                    ? "border-[#E5A93B]/70 bg-[#E5A93B]/15 text-[#F4F4F6]"
-                    : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Pips de Coste + Selects compactos */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1" role="group" aria-label="Filtrar por coste">
-            <span className="mr-0.5 text-[10px] font-medium uppercase tracking-wider text-[#71717A]">
-              Coste
-            </span>
-            {COST_PIPS.map((p) => {
-              const active = costFilter === p.value;
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setCostFilter(active ? null : p.value)}
-                  className={`min-w-[24px] rounded border px-1.5 py-0.5 font-mono text-[11px] transition-colors duration-150 ${
-                    active
-                      ? "border-[#E5A93B] bg-[#E5A93B]/20 text-[#E5A93B]"
-                      : "border-[#23232A] bg-[#0B0B0D] text-[#A1A1AA] hover:border-[#34343E]"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {meta && !onlyCompatible && (
-              <select
-                value={editionFilter}
-                onChange={(e) => {
-                  setEditionFilter(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filtrar por edición"
-                className="rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 py-1 text-[11px] text-[#A1A1AA] focus:border-[#E5A93B] focus:outline-none"
-              >
-                <option value="">Todas las ediciones</option>
-                {meta.editions.map((ed) => (
-                  <option key={ed.slug} value={ed.slug}>
-                    {ed.title}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#A1A1AA]">
-              <input
-                type="checkbox"
-                checked={hideBanned}
-                onChange={(e) => {
-                  setHideBanned(e.target.checked);
-                  setPage(1);
-                }}
-                className="rounded border-[#34343E] bg-[#0B0B0D] accent-[#E5A93B]"
-              />
-              Legales
-            </label>
-          </div>
-        </div>
-
-        {/* Meta + limpiar */}
-        <div className="flex items-center justify-between text-[11px] text-[#71717A]">
-          <span className="font-mono">
-            {total} cartas · arrastra hacia el mazo o pulsa +
-          </span>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-[#E5A93B] hover:underline"
-            >
-              Limpiar
-            </button>
-          )}
-        </div>
+      {/* Barra de filtros homologada */}
+      <div className="shrink-0">
+        <CardSearchFilterBar
+          meta={meta}
+          filters={filters}
+          onChange={handleFilterChange}
+          onClear={handleClearFilters}
+          totalFound={total}
+          shownCount={cards.length}
+          compact
+          helperText="arrastra al mazo o pulsa +"
+          compatibleToggle={{
+            available: Boolean((detectedRaceSlug || detectedEditionSlug) && format !== "libre"),
+            active: onlyCompatible,
+            onToggle: () => {
+              setOnlyCompatible((v) => !v);
+              setPage(1);
+            },
+          }}
+        />
       </div>
 
       {/* Grilla de resultados */}
@@ -400,15 +250,13 @@ export function InlineCardBrowser({
             <p className="text-xs font-medium text-[#A1A1AA]">
               No se encontraron cartas con estos filtros.
             </p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-2.5 rounded-md border border-[#34343E] bg-[#19191E] px-3 py-1.5 text-xs font-medium text-[#F4F4F6] hover:border-[#E5A93B]"
-              >
-                Limpiar filtros
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="mt-2.5 rounded-md border border-[#34343E] bg-[#19191E] px-3 py-1.5 text-xs font-medium text-[#F4F4F6] hover:border-[#E5A93B]"
+            >
+              Limpiar filtros
+            </button>
           </div>
         ) : (
           <div
@@ -440,7 +288,6 @@ export function InlineCardBrowser({
                         : "cursor-grab border-[#23232A] bg-[#19191E] hover:border-[#34343E] active:cursor-grabbing"
                   }`}
                 >
-                  {/* Imagen de carta */}
                   <button
                     type="button"
                     onClick={() => onInspectCard(card)}
@@ -461,14 +308,12 @@ export function InlineCardBrowser({
                       </div>
                     )}
 
-                    {/* Indicador de drag sutil */}
                     {!atMax && (
                       <span className="pointer-events-none absolute left-1 top-1 rounded bg-[#0B0B0D]/80 p-0.5 text-[#A1A1AA] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                         <GripVertical className="h-3 w-3" />
                       </span>
                     )}
 
-                    {/* Badge de copias / estado */}
                     {isBanned ? (
                       <span className="absolute right-1 top-1 rounded bg-rose-600/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                         BAN
@@ -480,7 +325,6 @@ export function InlineCardBrowser({
                     ) : null}
                   </button>
 
-                  {/* Pie con nombre + controles rápidos */}
                   <div className="flex items-center justify-between gap-1 border-t border-[#23232A] bg-[#121215] px-1.5 py-1">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11px] font-medium text-[#F4F4F6]">

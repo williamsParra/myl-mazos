@@ -29,6 +29,7 @@ export interface CardQueryParams {
   race?: string;
   rarity?: string;
   cost?: string;
+  damage?: string;
   subtype?: string;
   banStatus?: BanStatus;
   hideBanned?: boolean;
@@ -84,6 +85,7 @@ export const mylApi = {
     if (params.race) search.set("race", params.race);
     if (params.rarity) search.set("rarity", params.rarity);
     if (params.cost !== undefined && params.cost !== "") search.set("cost", params.cost);
+    if (params.damage !== undefined && params.damage !== "") search.set("damage", params.damage);
     if (params.subtype) search.set("subtype", params.subtype);
     if (params.banStatus) search.set("banStatus", params.banStatus);
     if (params.hideBanned) search.set("hideBanned", "true");

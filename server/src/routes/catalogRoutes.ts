@@ -29,6 +29,11 @@ const cardQuerySchema = z.object({
     .trim()
     .regex(/^(?:\d{1,2}|6\+)$/, "El filtro cost debe ser un número entero o '6+'")
     .optional(),
+  damage: z
+    .string()
+    .trim()
+    .regex(/^(?:\d{1,2}|6\+)$/, "El filtro damage debe ser un número entero o '6+'")
+    .optional(),
   subtype: z.string().trim().max(40).optional(),
   banStatus: z.enum(["legal", "banned", "limited-1", "limited-2", "special-6"]).optional(),
   hideBanned: booleanQuerySchema,

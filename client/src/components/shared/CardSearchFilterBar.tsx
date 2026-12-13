@@ -1,0 +1,283 @@
+import { Search, X } from "lucide-react";
+import { useMemo } from "react";
+import type { CatalogMetaResponse } from "../../types/myl";
+
+export interface CardSearchFiltersState {
+  q: string;
+  edition: string;
+  type: string;
+  race: string;
+  cost: string;
+  damage: string;
+  subtype: string;
+  onlyReworks: boolean;
+  hideBanned: boolean;
+}
+
+export const EMPTY_CARD_FILTERS: CardSearchFiltersState = {
+  q: "",
+  edition: "",
+  type: "",
+  race: "",
+  cost: "",
+  damage: "",
+  subtype: "",
+  onlyReworks: false,
+  hideBanned: true,
+};
+
+interface CardSearchFilterBarProps {
+  meta: CatalogMetaResponse | null;
+  filters: CardSearchFiltersState;
+  onChange: (patch: Partial<CardSearchFiltersState>) => void;
+  onClear: () => void;
+  totalFound: number;
+  shownCount: number;
+  compact?: boolean;
+  /** Acción opcional de "Solo compatibles" para el buscador integrado del Editor. */
+  compatibleToggle?: {
+    available: boolean;
+    active: boolean;
+    onToggle: () => void;
+  };
+  helperText?: string;
+}
+
+const VALUE_OPTIONS = ["0", "1", "2", "3", "4", "5", "6+"];
+
+const RACES_BY_EDITION: Record<string, Set<string>> = {
+  "espada-sagrada": new Set(["caballero", "dragon", "faerie"]),
+  helenica: new Set(["heroe", "olimpico", "titan"]),
+  "hijos-de-daana": new Set(["defensor", "desafiante", "sombra"]),
+  "dominios-de-ra": new Set(["eterno", "faraon", "sacerdote"]),
+};
+
+export function CardSearchFilterBar({
+  meta,
+  filters,
+  onChange,
+  onClear,
+  totalFound,
+  shownCount,
+  compact = false,
+  compatibleToggle,
+  helperText,
+}: CardSearchFilterBarProps) {
+  // Razas filtradas por la edición seleccionada (4 ediciones de Primer Bloque)
+  const visibleRaces = useMemo(() => {
+    if (!meta) return [];
+    const allowed = filters.edition ? RACES_BY_EDITION[filters.edition] : undefined;
+    if (!allowed) return meta.races;
+    return meta.races.filter((r) => allowed.has(r.slug));
+  }, [meta, filters.edition]);
+
+  const subtypes =
+    meta?.subtypes?.length
+      ? meta.subtypes
+      : ["Draco", "Sir", "Goblin", "Amazona", "Musa", "Minotauro"];
+
+  const hasActiveFilters =
+    filters.q.trim() !== "" ||
+    filters.edition !== "" ||
+    filters.type !== "" ||
+    filters.race !== "" ||
+    filters.cost !== "" ||
+    filters.damage !== "" ||
+    filters.subtype !== "" ||
+    filters.onlyReworks ||
+    Boolean(compatibleToggle?.active);
+
+  return (
+    <div
+      className={`space-y-2.5 ${
+        compact
+          ? "border-b border-[#23232A] p-3"
+          : "rounded-lg border border-[#23232A] bg-[#121215] p-3.5"
+      }`}
+    >
+      {/* Fila 1: Búsqueda + botón Compatibles opcional */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
+          <input
+            type="text"
+            value={filters.q}
+            onChange={(e) => onChange({ q: e.target.value })}
+            placeholder="Buscar carta por nombre o habilidad…"
+            aria-label="Buscar carta por nombre o habilidad"
+            className="w-full rounded-md border border-[#23232A] bg-[#0B0B0D] py-1.5 pl-8 pr-7 text-xs text-[#F4F4F6] placeholder-[#71717A] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+          />
+          {filters.q && (
+            <button
+              type="button"
+              onClick={() => onChange({ q: "" })}
+              aria-label="Limpiar texto de búsqueda"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#F4F4F6]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {compatibleToggle?.available && (
+          <button
+            type="button"
+            onClick={compatibleToggle.onToggle}
+            title="Filtrar automáticamente cartas compatibles con la raza y edición del mazo actual"
+            className={`shrink-0 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors duration-150 ${
+              compatibleToggle.active
+                ? "border-[#E5A93B] bg-[#E5A93B]/15 text-[#E5A93B]"
+                : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+            }`}
+          >
+            Compatibles
+          </button>
+        )}
+      </div>
+
+      {/* Fila 2: Selects homologados (Edición, Tipo, Raza, Coste, Fuerza) */}
+      <div
+        className={`grid gap-1.5 ${
+          compact
+            ? "grid-cols-2 sm:grid-cols-3"
+            : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        }`}
+      >
+        <select
+          value={filters.edition}
+          disabled={Boolean(compatibleToggle?.active)}
+          onChange={(e) => onChange({ edition: e.target.value, race: "" })}
+          aria-label="Filtrar por edición"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none disabled:opacity-45"
+        >
+          <option value="">Todas las ediciones</option>
+          {meta?.editions.map((ed) => (
+            <option key={ed.slug} value={ed.slug}>
+              {ed.title}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.type}
+          onChange={(e) => onChange({ type: e.target.value })}
+          aria-label="Filtrar por tipo"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+        >
+          <option value="">Todos los tipos</option>
+          {meta?.types.map((t) => (
+            <option key={t.slug} value={t.slug}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.race}
+          disabled={Boolean(compatibleToggle?.active)}
+          onChange={(e) => onChange({ race: e.target.value })}
+          aria-label="Filtrar por raza"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none disabled:opacity-45"
+        >
+          <option value="">Todas las razas</option>
+          {visibleRaces.map((r) => (
+            <option key={r.slug} value={r.slug}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.cost}
+          onChange={(e) => onChange({ cost: e.target.value })}
+          aria-label="Filtrar por coste"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 font-mono text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+        >
+          <option value="">Coste: todos</option>
+          {VALUE_OPTIONS.map((v) => (
+            <option key={v} value={v}>
+              Coste {v}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.damage}
+          onChange={(e) => onChange({ damage: e.target.value })}
+          aria-label="Filtrar por fuerza"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 font-mono text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+        >
+          <option value="">Fuerza: todas</option>
+          {VALUE_OPTIONS.map((v) => (
+            <option key={v} value={v}>
+              Fuerza {v}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Fila 3: Subtipos + Reworks + Ocultar prohibidas */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {subtypes.map((st) => {
+          const active = filters.subtype === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => onChange({ subtype: active ? "" : st })}
+              className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                active
+                  ? "border-[#E5A93B] bg-[#E5A93B]/15 text-[#E5A93B]"
+                  : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+              }`}
+            >
+              {st}
+            </button>
+          );
+        })}
+
+        <span className="mx-0.5 h-3.5 w-px bg-[#23232A]" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={() => onChange({ onlyReworks: !filters.onlyReworks })}
+          className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+            filters.onlyReworks
+              ? "border-sky-400/70 bg-sky-500/15 text-sky-200"
+              : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+          }`}
+        >
+          Reworks
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onChange({ hideBanned: !filters.hideBanned })}
+          className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+            filters.hideBanned
+              ? "border-rose-500/60 bg-rose-500/15 text-rose-200"
+              : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+          }`}
+        >
+          Ocultar prohibidas
+        </button>
+      </div>
+
+      {/* Fila 4: Conteo + limpiar */}
+      <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
+        <span className="truncate font-mono">
+          {shownCount} de {totalFound} cartas{helperText ? ` · ${helperText}` : ""}
+        </span>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="shrink-0 font-medium text-[#E5A93B] hover:underline"
+          >
+            Limpiar
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
