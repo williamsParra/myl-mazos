@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
+import { KITS_BATALLA_AND_JO_2026_CARDS } from "../data/kitsBatallaAndJo2026.js";
 import { MISSING_ABILITIES_2025_2026 } from "../data/missingAbilities2025_2026.js";
 import { pool } from "../db/pool.js";
 import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
@@ -1214,10 +1215,12 @@ async function runSyncPrimerBloqueCatalog(options?: {
   }
 
   // =========================================================================
-  // CAPA 4: Suplemento Oficial Nov–Dic 2026 (35 CRPB26 + 6 Buy-a-Box + Joya de Dragón)
-  // Incluye Espina de Serpiente, Draco de Inverness, Draco Águila rework, Telestris, etc.
+  // CAPA 4: Suplementos Oficiales Primer Bloque 2026
+  // - Colecciones Raciales 2026 (CRPB26 + Buy-a-Box + Joya de Dragón)
+  // - Kits de Batalla LPB 4.0 (Draco + Sidhe, exclusivas + reworks 25 Años)
+  // - Temporada Juego Organizado Primer Bloque 2026 (15 cartas)
   // =========================================================================
-  for (const sup of KIT_RACIAL_2026_CARDS) {
+  for (const sup of [...KIT_RACIAL_2026_CARDS, ...KITS_BATALLA_AND_JO_2026_CARDS]) {
     const name = formatCardName(sup.name);
     const normalizedName = normalizeCardName(name);
     const banlistKey = normalizeBanlistKey(name);
@@ -1230,6 +1233,11 @@ async function runSyncPrimerBloqueCatalog(options?: {
       sup.subtypes ?? "",
       detectPrimerBloqueSubtypes(name, sup.ability),
     );
+    const sourceTag = sup.code.startsWith("LPB4-")
+      ? "lpb4-kits-2026"
+      : sup.code.startsWith("JOPB26-")
+        ? "jo-pb-2026"
+        : "crpb-2026";
 
     canonicalMap.set(banlistKey, {
       id: existing?.id ?? stableCardIdFromKey(`canonical:${banlistKey}`),
@@ -1258,7 +1266,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
       banLimit: null,
       maxCopies: sup.specialMaxCopies ?? DEFAULT_MAX_COPIES,
       subtypes: detectedSubtypes,
-      sourceTag: "crpb-2026",
+      sourceTag,
       printings,
       imageUrl: sup.imageUrl,
       rawJson: sup as unknown as Record<string, unknown>,

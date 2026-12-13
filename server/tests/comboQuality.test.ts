@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { KITS_BATALLA_AND_JO_2026_CARDS } from "../src/data/kitsBatallaAndJo2026.js";
 import { validateAtomicAbilitiesQuality } from "../src/domain/atomicAbilityParser.js";
 import { parseCardSemantics } from "../src/domain/cardSemanticsParser.js";
 import {
@@ -772,4 +773,64 @@ test("Motor Multi-Carta (3+ cartas) detecta cadenas completas y piezas faltantes
     oriumEngines.some((e) => e.anchorCardId === NATHAIR_TEINE.id && e.pieces.length >= 4),
     "Explorar Orium debe descubrir el Motor Nathair-Teine completo",
   );
+});
+
+test("Suplemento Kits de Batalla LPB 4.0 + JO PB 2026 + CRPB26 faltantes: integridad y semántica v8", () => {
+  assert.equal(KITS_BATALLA_AND_JO_2026_CARDS.length, 38);
+
+  const codes = new Set(KITS_BATALLA_AND_JO_2026_CARDS.map((c) => c.code));
+  const names = new Set(KITS_BATALLA_AND_JO_2026_CARDS.map((c) => c.name.toLowerCase()));
+  assert.equal(codes.size, 38, "Todos los códigos deben ser únicos");
+  assert.equal(names.size, 38, "Todos los nombres deben ser únicos");
+
+  const voluntad = KITS_BATALLA_AND_JO_2026_CARDS.find((c) => c.name === "Voluntad de Caballero");
+  assert.ok(voluntad, "Voluntad de Caballero debe existir");
+  assert.equal(voluntad.editionSlug, "espada-sagrada");
+  assert.equal(voluntad.typeSlug, "talisman");
+  assert.equal(voluntad.cost, 1);
+
+  const voluntadSem = parseCardSemantics({
+    name: voluntad.name,
+    typeSlug: voluntad.typeSlug,
+    raceSlug: voluntad.raceSlug,
+    cost: voluntad.cost,
+    damage: voluntad.damage,
+    ability: voluntad.ability,
+    subtypes: voluntad.subtypes,
+  });
+  assert.ok(voluntadSem.roles.includes("buff"));
+
+  const hechizoRework = KITS_BATALLA_AND_JO_2026_CARDS.find((c) => c.name === "Hechizo de Niebla");
+  assert.ok(hechizoRework);
+  assert.equal(hechizoRework.cost, 1);
+  const hechizoCard = card({
+    id: 901,
+    name: hechizoRework.name,
+    editionSlug: hechizoRework.editionSlug,
+    typeSlug: hechizoRework.typeSlug,
+    raceSlug: hechizoRework.raceSlug,
+    cost: hechizoRework.cost,
+    damage: hechizoRework.damage,
+    ability: hechizoRework.ability,
+  });
+  assert.ok(hechizoCard.semantics!.roles.includes("draw"));
+  assert.ok(hechizoCard.semantics!.grantsUnblockable);
+
+  const dragonDemonio = card({
+    id: 902,
+    name: "Dragón Demonio",
+    editionSlug: "espada-sagrada",
+    typeSlug: "aliado",
+    raceSlug: "dragon",
+    cost: 4,
+    damage: 4,
+    ability: "No puede ser afectado por Talismanes. Cuando es declarado atacante, puedes robar 1 carta.",
+  });
+  const pair = evaluateCardPair(
+    hechizoCard,
+    hechizoCard.semantics!,
+    dragonDemonio,
+    dragonDemonio.semantics!,
+  );
+  assert.ok(pair, "Hechizo de Niebla rework afecta bloqueador oponente, compatible con Dragón Demonio");
 });

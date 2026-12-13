@@ -857,14 +857,20 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   let grantsUnblockable = false;
   if (
     /\bimbloqueable\b/.test(norm) ||
-    /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm)
+    /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+(?:ser\s+declarad[oa]s?\s+)?bloquea(?:r|dor(?:es)?)\b/.test(
+      norm,
+    ) ||
+    /\bcancela\s+(?:el\s+ataque\s+o\s+)?(?:el\s+)?bloqueo\s+de\s+un\s+aliado\s+oponente\b/.test(norm)
   ) {
     if (
       card.typeSlug !== "aliado" ||
       /\b(?:otro\s+aliado|un\s+aliado|tus\s+(?:demas\s+)?aliados?|hasta\s+dos\s+aliados?)[^.]*?\bimbloqueable/.test(
         norm,
       ) ||
-      /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm)
+      /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+(?:ser\s+declarad[oa]s?\s+)?bloquea(?:r|dor(?:es)?)\b/.test(
+        norm,
+      ) ||
+      /\bcancela\s+(?:el\s+ataque\s+o\s+)?(?:el\s+)?bloqueo\s+de\s+un\s+aliado\s+oponente\b/.test(norm)
     ) {
       grantsUnblockable = true;
     } else {

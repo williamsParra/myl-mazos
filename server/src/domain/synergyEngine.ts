@@ -203,7 +203,12 @@ function isImmuneToTalismans(card: CardDTO): boolean {
 
 function affectsOpponentBlocker(card: CardDTO): boolean {
   const norm = normalizeCardName(card.ability);
-  return /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+bloquear\b/.test(norm);
+  return (
+    /\b(?:un\s+|los\s+)?aliados?\s+oponentes?\s+no\s+puede(?:n)?\s+(?:ser\s+declarad[oa]s?\s+)?bloquea(?:r|dor(?:es)?)\b/.test(
+      norm,
+    ) ||
+    /\bcancela\s+(?:el\s+ataque\s+o\s+)?(?:el\s+)?bloqueo\s+de\s+un\s+aliado\s+oponente\b/.test(norm)
+  );
 }
 
 function isBlockerOnlyBuff(card: CardDTO): boolean {
