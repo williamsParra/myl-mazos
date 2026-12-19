@@ -23,7 +23,7 @@ Para instalar y ejecutar el proyecto en otro equipo necesitas:
 - **Docker** y **Docker Compose** (v2, comando `docker compose`).
 - **Conexión a internet** para la primera sincronización del catálogo (`npm run sync:cards`), ya que los snapshots locales en `server/data/snapshots/` no se suben al repositorio.
 
-> **Nota:** El archivo `server/data/card-semantics-llm.json` (caché semántica precalculada para el analizador de sinergias) y los respaldos gráficos de `server/public/assets/cards/crpb26/` **sí vienen incluidos** en el repositorio, por lo que no necesitas ejecutar scripts de enriquecimiento ni descargar assets manualmente.
+> **Nota:** El repositorio incluye la base de datos pre-poblada en `server/data/seed/catalog-seed.sql.gz` (montada automáticamente en `/docker-entrypoint-initdb.d/` al levantar `docker compose up -d` en un entorno limpio), además de `server/data/card-semantics-llm.json` y los respaldos gráficos de `server/public/assets/cards/crpb26/`. Por lo tanto, no necesitas ejecutar `npm run sync:cards` ni `npm run dedupe:arts` en la primera instalación salvo que quieras refrescar novedades posteriores.
 
 ## Instalación y puesta en marcha
 

@@ -315,9 +315,29 @@ export interface CardDTO {
   semantics?: CardSemantics;
 }
 
+export interface CardVariantDTO {
+  id: number;
+  cardId: number;
+  variantKey: string;
+  source: string;
+  printingLabel: string;
+  imageUrl: string;
+  isRework: boolean;
+  cost: number | null;
+  damage: number | null;
+  ability: string;
+  isDefault: boolean;
+}
+
+export interface CardVariantsResponse {
+  cardId: number;
+  variants: CardVariantDTO[];
+}
+
 export interface DeckCardEntry {
   card: CardDTO;
   quantity: number;
+  variantId?: number | null;
 }
 
 export interface DeckSummaryDTO {

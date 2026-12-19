@@ -20,10 +20,12 @@ import {
   CardSearchFilterBar,
   type CardSearchFiltersState,
 } from "./components/shared/CardSearchFilterBar";
+import type { AutocompleteAddition, SmartSwapSuggestion } from "./types/analytics";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
   type CardDTO,
+  type CardVariantDTO,
   type CatalogMetaResponse,
   type ComboFeedbackItem,
   type ComboFeedbackVerdict,
@@ -313,6 +315,64 @@ export function App() {
     );
   }, []);
 
+  const handleApplySwap = useCallback(
+    (swap: SmartSwapSuggestion) => {
+      setDeckEntries((prev) => {
+        const nextMap = new Map<number, DeckCardEntry>();
+        for (const entry of prev) {
+          nextMap.set(entry.card.id, { ...entry });
+        }
+        const rem = nextMap.get(swap.remove.card.id);
+        if (rem) {
+          const remaining = rem.quantity - swap.remove.quantity;
+          if (remaining > 0) {
+            nextMap.set(rem.card.id, { ...rem, quantity: remaining });
+          } else {
+            nextMap.delete(rem.card.id);
+          }
+        }
+        const maxAllowed = getEffectiveMaxCopies(swap.add.card, format);
+        if (maxAllowed > 0) {
+          const existingAdd = nextMap.get(swap.add.card.id);
+          const nextQty = Math.min(maxAllowed, (existingAdd?.quantity ?? 0) + swap.add.quantity);
+          if (nextQty > 0) {
+            nextMap.set(swap.add.card.id, { card: swap.add.card, quantity: nextQty });
+          }
+        }
+        return [...nextMap.values()];
+      });
+      showToast(
+        "ok",
+        `Swap aplicado: −${swap.remove.quantity} ${swap.remove.card.name} → +${swap.add.quantity} ${swap.add.card.name}`,
+      );
+    },
+    [format, showToast],
+  );
+
+  const handleApplyAutocomplete = useCallback(
+    (additions: AutocompleteAddition[]) => {
+      setDeckEntries((prev) => {
+        const nextMap = new Map<number, DeckCardEntry>();
+        for (const entry of prev) {
+          nextMap.set(entry.card.id, { ...entry });
+        }
+        for (const item of additions) {
+          const maxAllowed = getEffectiveMaxCopies(item.card, format);
+          if (maxAllowed === 0) continue;
+          const existing = nextMap.get(item.card.id);
+          const nextQty = Math.min(maxAllowed, (existing?.quantity ?? 0) + item.quantity);
+          if (nextQty > 0) {
+            nextMap.set(item.card.id, { card: item.card, quantity: nextQty });
+          }
+        }
+        return [...nextMap.values()];
+      });
+      const totalAdded = additions.reduce((s, a) => s + a.quantity, 0);
+      showToast("ok", `Se agregaron ${totalAdded} cartas sugeridas al mazo.`);
+    },
+    [format, showToast],
+  );
+
   const handleRemoveCardAll = useCallback((cardId: number) => {
     setDeckEntries((prev) => prev.filter((e) => e.card.id !== cardId));
   }, []);
@@ -348,6 +408,27 @@ export function App() {
     setDeckEntries([]);
   }, []);
 
+  const handleSelectCardVariant = useCallback(
+    (cardId: number, variant: CardVariantDTO) => {
+      setDeckEntries((prev) =>
+        prev.map((e) =>
+          e.card.id === cardId
+            ? {
+                ...e,
+                variantId: variant.id,
+                card: { ...e.card, imageUrl: variant.imageUrl },
+              }
+            : e,
+        ),
+      );
+      setInspectedCard((prev) =>
+        prev && prev.id === cardId ? { ...prev, imageUrl: variant.imageUrl } : prev,
+      );
+      showToast("ok", `Arte actualizado en el mazo (recuerda guardar los cambios).`);
+    },
+    [showToast],
+  );
+
   const handleDuplicateDeck = useCallback(
     async (id: string) => {
       setBusyDeckId(id);
@@ -362,7 +443,11 @@ export function App() {
           name: copyName,
           description: detail.description,
           format: copyFmt,
-          cards: detail.cards.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
+          cards: detail.cards.map((e) => ({
+            cardId: e.card.id,
+            quantity: e.quantity,
+            variantId: e.variantId ?? null,
+          })),
         });
         const updatedList = await mylApi.listDecks();
         setSavedDecks(updatedList);
@@ -405,7 +490,11 @@ export function App() {
         name: deckName.trim(),
         description: deckDescription.trim(),
         format,
-        cards: deckEntries.map((e) => ({ cardId: e.card.id, quantity: e.quantity })),
+        cards: deckEntries.map((e) => ({
+          cardId: e.card.id,
+          quantity: e.quantity,
+          variantId: e.variantId ?? null,
+        })),
       };
       const saved = activeDeckId
         ? await mylApi.updateDeck(activeDeckId, payload)
@@ -810,17 +899,25 @@ export function App() {
         onClose={() => setAnalyzerOpen(false)}
         onAddCard={handleAddCard}
         onInspectCard={setInspectedCard}
+        onApplySwap={handleApplySwap}
+        onApplyAutocomplete={handleApplyAutocomplete}
       />
 
       <CardModal
         card={inspectedCard}
         format={format}
         quantityInDeck={inspectedCard ? (deckQuantities.get(inspectedCard.id) ?? 0) : 0}
+        activeVariantId={
+          inspectedCard
+            ? (deckEntries.find((e) => e.card.id === inspectedCard.id)?.variantId ?? null)
+            : null
+        }
         feedback={inspectedCard ? cardFeedbackMap.get(inspectedCard.id) : undefined}
         feedbackBusy={inspectedCard !== null && savingCardFeedbackId === inspectedCard.id}
         onClose={() => setInspectedCard(null)}
         onAdd={handleAddCard}
         onRemove={handleRemoveCard}
+        onSelectVariant={handleSelectCardVariant}
         onSaveFeedback={(c, verdict, note) => void handleSaveCardFeedback(c, verdict, note)}
         onClearFeedback={(c) => void handleClearCardFeedback(c)}
         onExploreCombos={(c) => {

@@ -6,6 +6,7 @@ import {
   type ComboFeedbackItem,
   type DeckFormatMode,
 } from "../types/myl";
+import { CardHoverPreview, useCardHoverPreview } from "./shared/CardHoverPreview";
 
 interface CardGridProps {
   cards: CardDTO[];
@@ -28,6 +29,8 @@ export function CardGrid({
   onRemove,
   onInspect,
 }: CardGridProps) {
+  const { hoverPreview, scheduleHoverPreview, clearHoverPreview } = useCardHoverPreview();
+
   if (loading) {
     return (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -76,7 +79,12 @@ export function CardGrid({
           >
             <button
               type="button"
-              onClick={() => onInspect(card)}
+              onClick={() => {
+                clearHoverPreview();
+                onInspect(card);
+              }}
+              onMouseEnter={(e) => scheduleHoverPreview(card, e.currentTarget)}
+              onMouseLeave={clearHoverPreview}
               className="relative aspect-[63/88] w-full overflow-hidden bg-slate-950 text-left focus:outline-none"
             >
               <img
@@ -254,6 +262,7 @@ export function CardGrid({
           </article>
         );
       })}
+      <CardHoverPreview preview={hoverPreview} />
     </div>
   );
 }

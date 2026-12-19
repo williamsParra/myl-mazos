@@ -761,4 +761,44 @@ export const KITS_BATALLA_AND_JO_2026_CARDS: readonly OfficialSupplementCard[] =
     editionLabel: "Rework 25 Años Kit Sidhe LPB 4.0 (LPB4 349/320)",
     imageUrl: "https://blog.myl.cl/wp-content/uploads/2026/05/LPB4-349.png",
   },
+
+  // =========================================================================
+  // REWORKS OFICIALES LPB 4.0 VERIFICADOS (REPORTADOS POR FEEDBACK DE BD)
+  // =========================================================================
+  {
+    code: "LPB4-073",
+    name: "Dragon de Aire",
+    editionSlug: "espada-sagrada",
+    typeSlug: "aliado",
+    raceSlug: "dragon",
+    raritySlug: "real",
+    cost: 4,
+    damage: 4,
+    ability:
+      "Imbloqueable. Puede atacar cuando entra en juego. Cada vez que sea declarado atacante, puedes robar una carta.",
+    flavour: "",
+    isRework: true,
+    isUnique: false,
+    isOroInicial: false,
+    editionLabel: "Rework Leyendas Primer Bloque 4.0 (LPB4 073/320)",
+    imageUrl: "https://api.myl.cl/static/cards/167/073.png",
+  },
+  {
+    code: "LPB4-078",
+    name: "Cuna de Dragones",
+    editionSlug: "espada-sagrada",
+    typeSlug: "talisman",
+    raceSlug: "noraza",
+    raritySlug: "real",
+    cost: 2,
+    damage: null,
+    ability:
+      "Única. Baraja 3 cartas de tu Cementerio en tu Mazo Castillo. Luego, puedes robar hasta 2 cartas.",
+    flavour: "",
+    isRework: true,
+    isUnique: true,
+    isOroInicial: false,
+    editionLabel: "Rework Leyendas Primer Bloque 4.0 (LPB4 078/320)",
+    imageUrl: "https://api.myl.cl/static/cards/167/078.png",
+  },
 ];

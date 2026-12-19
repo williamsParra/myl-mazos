@@ -3,6 +3,7 @@ import { z } from "zod";
 import { normalizeCardName } from "../domain/cardClassifier.js";
 import { analyzeDeckAnalytics, compareDecksAnalytics } from "../domain/analytics/index.js";
 import { analyzeDeckDeep, detectDeckPrimaryRaceAndEdition } from "../domain/deckAnalyzer.js";
+import { optimizeDeck } from "../domain/deckOptimizer.js";
 import { calculateDeckStats } from "../domain/deckStats.js";
 import { exportDeckToText, parseDeckText } from "../domain/deckTextCodec.js";
 import { validatePrimerBloqueDeck } from "../domain/deckValidator.js";
@@ -10,6 +11,7 @@ import {
   findCardsByNormalizedNames,
   getCandidateCardsForRecommendations,
   getCardsByIds,
+  getVariantsByIds,
 } from "../repositories/cardRepository.js";
 import {
   deleteDeckById,
@@ -18,6 +20,7 @@ import {
   saveDeck,
   type StoredDeckRecord,
 } from "../repositories/deckRepository.js";
+import { getBadFeedbackFilter, makeCanonicalPairKey } from "../repositories/feedbackRepository.js";
 import type { DeckCardEntry, DeckDetailDTO, DeckFormatMode } from "../types/domain.js";
 
 export const deckRouter = Router();
@@ -28,6 +31,7 @@ const formatSchema = z.enum(["racial-edicion", "racial-libre", "libre"]).default
 const cardItemSchema = z.object({
   cardId: z.number().int().positive(),
   quantity: z.number().int().min(1).max(50),
+  variantId: z.number().int().positive().nullable().optional(),
 });
 
 const saveDeckSchema = z.object({
@@ -40,6 +44,12 @@ const saveDeckSchema = z.object({
 const analyzeSchema = z.object({
   format: formatSchema,
   cards: z.array(cardItemSchema).max(300),
+});
+
+const optimizeSchema = z.object({
+  format: formatSchema,
+  cards: z.array(cardItemSchema).max(300),
+  maxSwaps: z.number().int().min(1).max(12).optional(),
 });
 
 const analyticsOptionsSchema = z
@@ -121,8 +131,20 @@ function normalizeFormat(raw: string): DeckFormatMode {
   return "racial-edicion";
 }
 
-function enrichDeckRecord(record: StoredDeckRecord): DeckDetailDTO {
-  const totalCards = record.cards.reduce((sum, e) => sum + e.quantity, 0);
+async function hydrateDeckDetail(record: StoredDeckRecord): Promise<DeckDetailDTO> {
+  const variantIds = record.cards
+    .map((entry) => entry.variantId)
+    .filter((id): id is number => id !== null && id !== undefined);
+  const variants = await getVariantsByIds(variantIds);
+  const cards = record.cards.map((entry) => {
+    const variant = entry.variantId == null ? undefined : variants.get(entry.variantId);
+    const card =
+      variant && variant.cardId === entry.card.id
+        ? { ...entry.card, imageUrl: variant.imageUrl }
+        : entry.card;
+    return { ...entry, card, variantId: entry.variantId ?? null };
+  });
+  const totalCards = cards.reduce((sum, entry) => sum + entry.quantity, 0);
   const format = normalizeFormat(record.format);
   return {
     id: record.id,
@@ -132,9 +154,9 @@ function enrichDeckRecord(record: StoredDeckRecord): DeckDetailDTO {
     totalCards,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
-    cards: record.cards,
-    validation: validatePrimerBloqueDeck(record.cards, format),
-    stats: calculateDeckStats(record.cards),
+    cards,
+    validation: validatePrimerBloqueDeck(cards, format),
+    stats: calculateDeckStats(cards),
   };
 }
 
@@ -210,11 +232,71 @@ deckRouter.post("/decks/deep-analyze", async (req, res, next) => {
           })
         : [];
 
+    const rawAnalysis = analyzeDeckDeep(entries, parsed.data.format, candidates);
+    const badFeedback = await getBadFeedbackFilter().catch(() => ({
+      pairKeys: new Set<string>(),
+      engineKeys: new Set<string>(),
+    }));
+    const filteredAnalysis = {
+      ...rawAnalysis,
+      internalSynergies: rawAnalysis.internalSynergies.filter(
+        (pair) => !badFeedback.pairKeys.has(makeCanonicalPairKey(pair.cardA.id, pair.cardB.id)),
+      ),
+      multiCardEngines: rawAnalysis.multiCardEngines.filter(
+        (engine) => !badFeedback.engineKeys.has(`engine:${engine.id}`),
+      ),
+    };
+
     res.json({
       validation: validatePrimerBloqueDeck(entries, parsed.data.format),
       stats: calculateDeckStats(entries),
-      analysis: analyzeDeckDeep(entries, parsed.data.format, candidates),
+      analysis: filteredAnalysis,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deckRouter.post("/decks/optimize", async (req, res, next) => {
+  try {
+    const parsed = optimizeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Payload de optimización inválido", details: parsed.error.flatten() });
+      return;
+    }
+
+    const { entries, missingIds, overflowCardIds } = await resolveCardEntries(parsed.data.cards);
+    if (overflowCardIds.length > 0) {
+      res.status(400).json({
+        error: `Cantidad acumulada excede el máximo permitido (50) para carta(s): ${overflowCardIds.join(", ")}`,
+      });
+      return;
+    }
+    if (missingIds.length > 0) {
+      res.status(400).json({
+        error: `Cartas no encontradas en el catálogo local: ${missingIds.join(", ")}`,
+      });
+      return;
+    }
+
+    const { raceSlug, editionSlug } = detectDeckPrimaryRaceAndEdition(entries);
+    const candidates =
+      entries.length > 0
+        ? await getCandidateCardsForRecommendations({
+            format: parsed.data.format,
+            raceSlug,
+            editionSlug,
+          })
+        : [];
+
+    const result = optimizeDeck({
+      entries,
+      format: parsed.data.format,
+      candidates,
+      maxSwaps: parsed.data.maxSwaps ?? 6,
+    });
+
+    res.json(result);
   } catch (err) {
     next(err);
   }
@@ -387,7 +469,7 @@ deckRouter.get("/decks/:id", async (req, res, next) => {
       return;
     }
 
-    res.json(enrichDeckRecord(record));
+    res.json(await hydrateDeckDetail(record));
   } catch (err) {
     next(err);
   }
@@ -421,7 +503,7 @@ deckRouter.post("/decks", async (req, res, next) => {
       return;
     }
 
-    res.status(201).json(enrichDeckRecord(saved));
+    res.status(201).json(await hydrateDeckDetail(saved));
   } catch (err) {
     next(err);
   }
@@ -461,7 +543,7 @@ deckRouter.put("/decks/:id", async (req, res, next) => {
       return;
     }
 
-    res.json(enrichDeckRecord(saved));
+    res.json(await hydrateDeckDetail(saved));
   } catch (err) {
     next(err);
   }

@@ -1,10 +1,25 @@
-import { useEffect } from "react";
-import { Ban, Flame, MessageSquare, Minus, Plus, Shield, Sparkles, Swords, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Ban,
+  Check,
+  Flame,
+  GitCompare,
+  Images,
+  MessageSquare,
+  Minus,
+  Plus,
+  Shield,
+  Sparkles,
+  Swords,
+  X,
+} from "lucide-react";
+import { mylApi } from "../api/mylApi";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
   isTarFormat,
   type CardDTO,
+  type CardVariantDTO,
   type ComboFeedbackItem,
   type ComboFeedbackVerdict,
   type DeckFormatMode,
@@ -15,29 +30,101 @@ interface CardModalProps {
   card: CardDTO | null;
   format: DeckFormatMode;
   quantityInDeck: number;
+  activeVariantId?: number | null;
   feedback?: ComboFeedbackItem;
   feedbackBusy?: boolean;
   onClose: () => void;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
+  onSelectVariant?: (cardId: number, variant: CardVariantDTO) => void;
   onExploreCombos?: (card: CardDTO) => void;
   onSaveFeedback?: (card: CardDTO, verdict: ComboFeedbackVerdict, note?: string) => void;
   onClearFeedback?: (card: CardDTO) => void;
+}
+
+function formatPrintingLabel(raw: string): string {
+  if (!raw) return "Edición";
+  if (!raw.includes("_")) return raw;
+  return raw
+    .split("_")
+    .filter(Boolean)
+    .map((word) => {
+      if (word.toLowerCase() === "pb") return "PB";
+      if (word.toLowerCase() === "lpb") return "LPB";
+      if (word.toLowerCase() === "es") return "ES";
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
+}
+
+function normalizeForDiff(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 export function CardModal({
   card,
   format,
   quantityInDeck,
+  activeVariantId = null,
   feedback,
   feedbackBusy = false,
   onClose,
   onAdd,
   onRemove,
+  onSelectVariant,
   onExploreCombos,
   onSaveFeedback,
   onClearFeedback,
 }: CardModalProps) {
+  const [variants, setVariants] = useState<CardVariantDTO[]>([]);
+  const [loadingVariants, setLoadingVariants] = useState(false);
+  const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!card) {
+      setVariants([]);
+      setSelectedVariantId(null);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingVariants(true);
+    setSelectedVariantId(activeVariantId ?? null);
+
+    mylApi
+      .getCardVariants(card.id, controller.signal)
+      .then((res) => {
+        setVariants(res.variants);
+        if (activeVariantId && res.variants.some((v) => v.id === activeVariantId)) {
+          setSelectedVariantId(activeVariantId);
+        } else {
+          const def = res.variants.find((v) => v.isDefault) ?? res.variants[0] ?? null;
+          setSelectedVariantId(def?.id ?? null);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setVariants([]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingVariants(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [card?.id, activeVariantId]);
+
+  const selectedVariant = useMemo(
+    () => variants.find((v) => v.id === selectedVariantId) ?? null,
+    [variants, selectedVariantId],
+  );
+
   useEffect(() => {
     if (!card) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -55,6 +142,20 @@ export function CardModal({
   const maxAllowed = getEffectiveMaxCopies(card, format);
   const isBanned =
     isTarFormat(format) && (card.banStatus === "banned" || card.maxCopies === 0);
+
+  const displayedImageUrl = selectedVariant?.imageUrl || card.imageUrl;
+  const variantHasTextDiff = Boolean(
+    selectedVariant &&
+      ((selectedVariant.ability.trim().length > 0 &&
+        normalizeForDiff(selectedVariant.ability) !== normalizeForDiff(card.ability)) ||
+        (selectedVariant.cost !== null && selectedVariant.cost !== card.cost) ||
+        (selectedVariant.damage !== null && selectedVariant.damage !== card.damage)),
+  );
+  const isSelectedActiveInDeck = Boolean(
+    selectedVariant &&
+      ((activeVariantId !== null && selectedVariant.id === activeVariantId) ||
+        (activeVariantId === null && selectedVariant.isDefault)),
+  );
 
   return (
     <div
@@ -80,7 +181,8 @@ export function CardModal({
         <div className="flex flex-col items-center gap-3">
           <div className="aspect-[63/88] w-full max-w-[260px] overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-lg">
             <img
-              src={card.imageUrl}
+              key={displayedImageUrl}
+              src={displayedImageUrl}
               alt={card.name}
               className="h-full w-full object-cover"
               onError={(e) => {
@@ -88,6 +190,42 @@ export function CardModal({
               }}
             />
           </div>
+          {selectedVariant && (
+            <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-[11px]">
+              <span className="truncate text-slate-300" title={formatPrintingLabel(selectedVariant.printingLabel)}>
+                {formatPrintingLabel(selectedVariant.printingLabel)}
+              </span>
+              {selectedVariant.isRework && (
+                <span className="shrink-0 rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-cyan-200">
+                  Rework
+                </span>
+              )}
+            </div>
+          )}
+          {quantityInDeck > 0 && selectedVariant && onSelectVariant && (
+            <button
+              type="button"
+              onClick={() => onSelectVariant(card.id, selectedVariant)}
+              disabled={isSelectedActiveInDeck}
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                isSelectedActiveInDeck
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+              }`}
+            >
+              {isSelectedActiveInDeck ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  Arte activo en el mazo
+                </>
+              ) : (
+                <>
+                  <Images className="h-3.5 w-3.5" />
+                  Usar este arte en el mazo
+                </>
+              )}
+            </button>
+          )}
           <div className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
             <span className="text-xs text-slate-400">En mazo</span>
             <div className="flex items-center gap-2">
@@ -231,6 +369,79 @@ export function CardModal({
                 </div>
               )}
             </div>
+
+            {variantHasTextDiff && selectedVariant && (
+              <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/20 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                    <GitCompare className="h-3.5 w-3.5" />
+                    Comparativa: {selectedVariant.isRework ? "Rework" : "Versión Clásica / Alterna"} (
+                    {formatPrintingLabel(selectedVariant.printingLabel)})
+                  </span>
+                  <span className="font-mono text-[10px] tabular-nums text-cyan-200/80">
+                    {selectedVariant.cost !== null ? `Coste ${selectedVariant.cost}` : ""}
+                    {selectedVariant.damage !== null ? ` · Fuerza ${selectedVariant.damage}` : ""}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+                  {selectedVariant.ability || "Sin habilidad impresa en esta versión."}
+                </p>
+              </div>
+            )}
+
+            {(variants.length > 1 || loadingVariants) && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <Images className="h-3.5 w-3.5 text-amber-400" />
+                    Artes y Versiones ({variants.length})
+                  </span>
+                  {loadingVariants && (
+                    <span className="text-[10px] text-slate-500">Cargando galería…</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                  {variants.map((variant) => {
+                    const isSelected = variant.id === selectedVariant?.id;
+                    const isDeckArt = activeVariantId === variant.id;
+                    const label = formatPrintingLabel(variant.printingLabel);
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(variant.id)}
+                        title={label}
+                        className={`group flex min-w-0 flex-col gap-1 rounded-lg border p-1 text-left transition ${
+                          isSelected
+                            ? "border-amber-400 bg-amber-500/10"
+                            : "border-slate-800 bg-slate-900 hover:border-slate-600"
+                        }`}
+                      >
+                        <div className="relative aspect-[5/7] w-full overflow-hidden rounded bg-slate-950">
+                          <img
+                            src={variant.imageUrl}
+                            alt={label}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                          {variant.isRework && (
+                            <span className="absolute left-0.5 top-0.5 rounded bg-cyan-950/90 px-1 py-0.5 text-[8px] font-bold uppercase text-cyan-200">
+                              RW
+                            </span>
+                          )}
+                          {isDeckArt && (
+                            <span className="absolute bottom-0.5 right-0.5 rounded bg-emerald-600/95 p-0.5 text-white">
+                              <Check className="h-2.5 w-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="truncate text-[9px] text-slate-300">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {card.flavour && (
               <blockquote className="border-l-2 border-amber-500/40 pl-3 text-xs italic leading-relaxed text-slate-400">

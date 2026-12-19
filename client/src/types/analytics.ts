@@ -1,7 +1,7 @@
 /**
  * Tipos cliente del nuevo módulo de Analítica de Mazos (espejo de server/src/domain/analytics/types.ts).
  */
-import type { DeckFormatMode } from "./myl";
+import type { CardDTO, DeckFormatMode } from "./myl";
 
 export type DeckCardType = "aliado" | "talisman" | "arma" | "totem" | "oro";
 export type MulliganPolicy = "none" | "basic";
@@ -290,4 +290,51 @@ export interface DeckComparisonReport {
   b: DeckAnalyticsReport;
   cardDiff: CardListDiff;
   deltas: ComparisonDelta[];
+}
+
+export type SwapCategory = "legalidad" | "economia" | "curva" | "interaccion" | "sinergia";
+
+export interface SwapImpactMetric {
+  key: string;
+  label: string;
+  unit: string;
+  before: number;
+  after: number;
+  delta: number;
+  betterWhen: BetterWhen;
+}
+
+export interface SmartSwapSuggestion {
+  id: string;
+  category: SwapCategory;
+  priority: "alta" | "media" | "baja";
+  title: string;
+  reason: string;
+  remove: { card: CardDTO; quantity: number };
+  add: { card: CardDTO; quantity: number };
+  impacts: SwapImpactMetric[];
+}
+
+export interface AutocompleteAddition {
+  card: CardDTO;
+  quantity: number;
+  role: "oro" | "aliado" | "interaccion" | "soporte";
+  reason: string;
+}
+
+export interface DeckAutocompletePlan {
+  missingCards: number;
+  additions: AutocompleteAddition[];
+  projectedImpacts: SwapImpactMetric[];
+}
+
+export interface DeckOptimizationResult {
+  format: DeckFormatMode;
+  deckCardCount: number;
+  targetDeckSize: 50;
+  detectedRaceSlug: string | null;
+  detectedEditionSlug: string | null;
+  summary: string;
+  swaps: SmartSwapSuggestion[];
+  autocomplete: DeckAutocompletePlan | null;
 }

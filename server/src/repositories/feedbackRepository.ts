@@ -129,3 +129,46 @@ export async function deleteComboFeedback(feedbackKey: string): Promise<boolean>
   const res = await pool.query(`DELETE FROM combo_feedback WHERE feedback_key = $1`, [feedbackKey]);
   return (res.rowCount ?? 0) > 0;
 }
+
+export interface BadFeedbackFilter {
+  pairKeys: Set<string>;
+  engineKeys: Set<string>;
+}
+
+export function makeCanonicalPairKey(cardAId: number, cardBId: number): string {
+  const minId = Math.min(cardAId, cardBId);
+  const maxId = Math.max(cardAId, cardBId);
+  return `${minId}:${maxId}`;
+}
+
+export async function getBadFeedbackFilter(): Promise<BadFeedbackFilter> {
+  const res = await pool.query<{
+    feedback_key: string;
+    kind: ComboFeedbackKind;
+    card_a_id: number | null;
+    card_b_id: number | null;
+  }>(
+    `SELECT feedback_key, kind, card_a_id, card_b_id
+     FROM combo_feedback
+     WHERE verdict = 'bad'`,
+  );
+
+  const pairKeys = new Set<string>();
+  const engineKeys = new Set<string>();
+
+  for (const row of res.rows) {
+    if (row.kind === "engine") {
+      engineKeys.add(row.feedback_key);
+    } else if (
+      (row.kind === "explorer_combo" ||
+        row.kind === "internal_combo" ||
+        row.kind === "recommendation") &&
+      row.card_a_id !== null &&
+      row.card_b_id !== null
+    ) {
+      pairKeys.add(makeCanonicalPairKey(row.card_a_id, row.card_b_id));
+    }
+  }
+
+  return { pairKeys, engineKeys };
+}

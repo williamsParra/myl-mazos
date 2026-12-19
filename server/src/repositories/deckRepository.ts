@@ -68,8 +68,12 @@ export async function getDeckById(deckId: string): Promise<StoredDeckRecord | nu
   const deck = deckRes.rows[0];
   if (!deck) return null;
 
-  const itemsRes = await pool.query<{ card_id: number; quantity: number }>(
-    `SELECT card_id, quantity FROM deck_cards WHERE deck_id = $1 ORDER BY card_id ASC`,
+  const itemsRes = await pool.query<{
+    card_id: number;
+    quantity: number;
+    variant_id: number | null;
+  }>(
+    `SELECT card_id, quantity, variant_id FROM deck_cards WHERE deck_id = $1 ORDER BY card_id ASC`,
     [deckId],
   );
 
@@ -78,7 +82,7 @@ export async function getDeckById(deckId: string): Promise<StoredDeckRecord | nu
   for (const item of itemsRes.rows) {
     const card = cardMap.get(item.card_id);
     if (card) {
-      cards.push({ card, quantity: item.quantity });
+      cards.push({ card, quantity: item.quantity, variantId: item.variant_id });
     }
   }
 
@@ -98,7 +102,7 @@ export async function saveDeck(input: {
   name: string;
   description: string;
   format?: string;
-  cards: Array<{ cardId: number; quantity: number }>;
+  cards: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
 }): Promise<StoredDeckRecord | null> {
   const format = input.format ?? "racial-edicion";
   const client = await pool.connect();
@@ -130,21 +134,27 @@ export async function saveDeck(input: {
     }
 
     // Agrega cantidades repetidas y ordena por cardId para evitar deadlocks en PUT concurrentes
-    const merged = new Map<number, number>();
+    const merged = new Map<number, { quantity: number; variantId: number | null }>();
     for (const item of input.cards) {
       if (item.quantity <= 0) continue;
-      merged.set(item.cardId, (merged.get(item.cardId) ?? 0) + item.quantity);
+      const previous = merged.get(item.cardId);
+      merged.set(item.cardId, {
+        quantity: (previous?.quantity ?? 0) + item.quantity,
+        variantId:
+          item.variantId === undefined ? (previous?.variantId ?? null) : item.variantId,
+      });
     }
 
     const sortedEntries = [...merged.entries()].sort((a, b) => a[0] - b[0]);
     if (sortedEntries.length > 0) {
       const cardIds = sortedEntries.map(([id]) => id);
-      const quantities = sortedEntries.map(([, qty]) => qty);
+      const quantities = sortedEntries.map(([, item]) => item.quantity);
+      const variantIds = sortedEntries.map(([, item]) => item.variantId);
       await client.query(
-        `INSERT INTO deck_cards (deck_id, card_id, quantity)
-         SELECT $1::uuid, u.card_id, u.quantity
-         FROM unnest($2::int[], $3::int[]) AS u(card_id, quantity)`,
-        [deckId, cardIds, quantities],
+        `INSERT INTO deck_cards (deck_id, card_id, quantity, variant_id)
+         SELECT $1::uuid, u.card_id, u.quantity, u.variant_id
+         FROM unnest($2::int[], $3::int[], $4::int[]) AS u(card_id, quantity, variant_id)`,
+        [deckId, cardIds, quantities, variantIds],
       );
     }
 

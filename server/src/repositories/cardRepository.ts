@@ -7,6 +7,7 @@ import type {
   BanStatus,
   CardDTO,
   CardSemantics,
+  CardVariantDTO,
   DeckFormatMode,
   EditionDTO,
   LookupItem,
@@ -411,6 +412,65 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
   };
+}
+
+interface CardVariantRow {
+  id: number;
+  card_id: number;
+  variant_key: string;
+  source: string;
+  printing_label: string;
+  image_url: string;
+  is_rework: boolean;
+  cost: number | null;
+  damage: number | null;
+  ability: string;
+  is_default: boolean;
+}
+
+function mapCardVariantRow(row: CardVariantRow): CardVariantDTO {
+  return {
+    id: row.id,
+    cardId: row.card_id,
+    variantKey: row.variant_key,
+    source: row.source,
+    printingLabel: row.printing_label,
+    imageUrl: row.image_url,
+    isRework: row.is_rework,
+    cost: row.cost,
+    damage: row.damage,
+    ability: row.ability,
+    isDefault: row.is_default,
+  };
+}
+
+export async function getVariantsByCardId(cardId: number): Promise<CardVariantDTO[]> {
+  const res = await pool.query<CardVariantRow>(
+    `SELECT id, card_id, variant_key, source, printing_label, image_url,
+            is_rework, cost, damage, ability, is_default
+     FROM card_variants
+     WHERE card_id = $1 AND is_visual_duplicate = FALSE
+     ORDER BY is_default DESC, is_rework DESC, id ASC`,
+    [cardId],
+  );
+  return res.rows.map(mapCardVariantRow);
+}
+
+export async function getVariantsByIds(ids: number[]): Promise<Map<number, CardVariantDTO>> {
+  if (ids.length === 0) return new Map();
+  const uniqueIds = [...new Set(ids)];
+  const res = await pool.query<CardVariantRow>(
+    `SELECT id, card_id, variant_key, source, printing_label, image_url,
+            is_rework, cost, damage, ability, is_default
+     FROM card_variants
+     WHERE id = ANY($1::int[])`,
+    [uniqueIds],
+  );
+  const variants = new Map<number, CardVariantDTO>();
+  for (const row of res.rows) {
+    variants.set(row.id, mapCardVariantRow(row));
+  }
+  return variants;
 }
 
 export async function getCardsByIds(ids: number[]): Promise<Map<number, CardDTO>> {

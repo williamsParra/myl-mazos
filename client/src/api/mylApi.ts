@@ -1,6 +1,7 @@
 import type {
   BanStatus,
   CardComboExplorerResponse,
+  CardVariantsResponse,
   CardsPageResponse,
   CatalogMetaResponse,
   ComboFeedbackItem,
@@ -20,6 +21,7 @@ import type {
   AnalyticsOptions,
   DeckAnalyticsReport,
   DeckComparisonReport,
+  DeckOptimizationResult,
 } from "../types/analytics";
 
 export interface CardQueryParams {
@@ -42,7 +44,7 @@ export interface SaveDeckPayload {
   name: string;
   description: string;
   format: DeckFormatMode;
-  cards: Array<{ cardId: number; quantity: number }>;
+  cards: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
 }
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -103,6 +105,13 @@ export const mylApi = {
   ): Promise<CardComboExplorerResponse> {
     return apiFetch<CardComboExplorerResponse>(
       `/api/cards/${encodeURIComponent(String(cardId))}/combos?format=${encodeURIComponent(format)}`,
+      { signal },
+    );
+  },
+
+  getCardVariants(cardId: number, signal?: AbortSignal): Promise<CardVariantsResponse> {
+    return apiFetch<CardVariantsResponse>(
+      `/api/cards/${encodeURIComponent(String(cardId))}/variants`,
       { signal },
     );
   },
@@ -194,6 +203,21 @@ export const mylApi = {
     signal?: AbortSignal,
   ): Promise<DeckComparisonReport> {
     return apiFetch<DeckComparisonReport>("/api/decks/compare", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    });
+  },
+
+  optimizeDeck(
+    payload: {
+      format: DeckFormatMode;
+      cards: Array<{ cardId: number; quantity: number }>;
+      maxSwaps?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<DeckOptimizationResult> {
+    return apiFetch<DeckOptimizationResult>("/api/decks/optimize", {
       method: "POST",
       body: JSON.stringify(payload),
       signal,

@@ -776,12 +776,44 @@ test("Motor Multi-Carta (3+ cartas) detecta cadenas completas y piezas faltantes
 });
 
 test("Suplemento Kits de Batalla LPB 4.0 + JO PB 2026 + CRPB26 faltantes: integridad y semántica v8", () => {
-  assert.equal(KITS_BATALLA_AND_JO_2026_CARDS.length, 38);
+  assert.equal(KITS_BATALLA_AND_JO_2026_CARDS.length, 40);
 
   const codes = new Set(KITS_BATALLA_AND_JO_2026_CARDS.map((c) => c.code));
   const names = new Set(KITS_BATALLA_AND_JO_2026_CARDS.map((c) => c.name.toLowerCase()));
-  assert.equal(codes.size, 38, "Todos los códigos deben ser únicos");
-  assert.equal(names.size, 38, "Todos los nombres deben ser únicos");
+  assert.equal(codes.size, 40, "Todos los códigos deben ser únicos");
+  assert.equal(names.size, 40, "Todos los nombres deben ser únicos");
+
+  // Verificar regresión reportada en BD: Draco Lich solo reanima Aliados Draco (no Nathair-Teine)
+  const dracoLichData = KITS_BATALLA_AND_JO_2026_CARDS.find((c) => c.name === "Draco Lich");
+  assert.ok(dracoLichData, "Draco Lich debe existir");
+  const dracoLichCard = card({
+    id: 950,
+    name: dracoLichData.name,
+    editionSlug: dracoLichData.editionSlug,
+    typeSlug: dracoLichData.typeSlug,
+    raceSlug: dracoLichData.raceSlug,
+    cost: dracoLichData.cost,
+    damage: dracoLichData.damage,
+    ability: dracoLichData.ability,
+    subtypes: dracoLichData.subtypes ?? "",
+  });
+  const nathairClean = card({
+    id: 951,
+    name: "Nathair-Teine",
+    editionSlug: "espada-sagrada",
+    typeSlug: "aliado",
+    raceSlug: "dragon",
+    cost: 2,
+    damage: 2,
+    ability:
+      "Puede atacar cuando entra en juego. Cuando es declarado atacante, puedes elegir un Aliado de raza Dragón de coste 1 o menos en tu Cementerio y jugarlo sin pagar su coste en tu Línea de Ataque como un Aliado declarado atacante. En tu Fase Final, ese Aliado debe ser destruido.",
+    subtypes: "",
+  });
+  const dracoLichCombos = exploreCombosForCard(dracoLichCard, [dracoLichCard, nathairClean], "racial-edicion", 10);
+  assert.ok(
+    !dracoLichCombos.some((c) => c.partner.id === nathairClean.id),
+    "Draco Lich no debe sugerir combo de reanimación Draco con Nathair-Teine",
+  );
 
   const voluntad = KITS_BATALLA_AND_JO_2026_CARDS.find((c) => c.name === "Voluntad de Caballero");
   assert.ok(voluntad, "Voluntad de Caballero debe existir");

@@ -27,6 +27,7 @@ import {
   normalizeBanlistKey,
   type OfficialBanlistSnapshot,
 } from "./banlistService.js";
+import { loadBlogAltArts } from "./blogAltArtService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -329,7 +330,34 @@ type ReikoCard = z.infer<typeof reikoCardSchema>;
 type RawLpbCard = z.infer<typeof rawLpbCardSchema>;
 type RawElMetaCard = z.infer<typeof rawElMetaCardSchema>;
 
-interface CanonicalCardRecord {
+export interface CanonicalVariantGameplay {
+  cost: number | null;
+  damage: number | null;
+  ability: string;
+}
+
+export interface CanonicalVariantInput extends CanonicalVariantGameplay {
+  imageUrl: string;
+  source: string;
+  printingLabel: string;
+  isRework?: boolean;
+}
+
+export interface CanonicalVariantRecord extends CanonicalVariantGameplay {
+  variantKey: string;
+  imageUrl: string;
+  source: string;
+  printingLabel: string;
+  isRework: boolean;
+  isDefault: boolean;
+}
+
+export interface CanonicalVariantOwner {
+  banlistKey: string;
+  variants: CanonicalVariantRecord[];
+}
+
+interface CanonicalCardRecord extends CanonicalVariantOwner {
   id: number;
   edid: string;
   slug: string;
@@ -395,6 +423,60 @@ function slugify(input: string): string {
   return normalizeCardName(input)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+export function buildCanonicalVariantKey(cardKey: string, imageUrl: string): string {
+  const imageHash = crypto.createHash("sha256").update(imageUrl.trim()).digest("hex");
+  return `canonical:${normalizeBanlistKey(cardKey)}:${imageHash}`;
+}
+
+export function detectVariantIsRework(
+  classic: CanonicalVariantGameplay | null | undefined,
+  candidate: CanonicalVariantGameplay & { isRework?: boolean },
+): boolean {
+  if (candidate.isRework !== undefined) return candidate.isRework;
+  if (!classic) return false;
+  return (
+    classic.cost !== candidate.cost ||
+    classic.damage !== candidate.damage ||
+    (!isPlaceholderAbility(classic.ability) &&
+      !isPlaceholderAbility(candidate.ability) &&
+      cleanText(classic.ability) !== cleanText(candidate.ability))
+  );
+}
+
+export function upsertCanonicalVariant(
+  card: CanonicalVariantOwner,
+  input: CanonicalVariantInput,
+): CanonicalVariantRecord {
+  const imageUrl = input.imageUrl.trim();
+  const existing = card.variants.find((variant) => variant.imageUrl === imageUrl);
+  const classic = card.variants.find((variant) => !variant.isRework) ?? card.variants[0];
+  const isRework = detectVariantIsRework(classic, input);
+
+  if (existing) {
+    existing.source = input.source;
+    existing.printingLabel = input.printingLabel;
+    existing.cost = input.cost;
+    existing.damage = input.damage;
+    existing.ability = cleanText(input.ability);
+    existing.isRework = existing.isRework || isRework;
+    return existing;
+  }
+
+  const variant: CanonicalVariantRecord = {
+    variantKey: buildCanonicalVariantKey(card.banlistKey, imageUrl),
+    source: input.source,
+    printingLabel: input.printingLabel,
+    imageUrl,
+    isRework,
+    cost: input.cost,
+    damage: input.damage,
+    ability: cleanText(input.ability),
+    isDefault: false,
+  };
+  card.variants.push(variant);
+  return variant;
 }
 
 function sanitizeElMetaStr(val: unknown): string {
@@ -925,8 +1007,20 @@ async function runSyncPrimerBloqueCatalog(options?: {
     const editionTitle =
       CANONICAL_EDITIONS.find((e) => e.slug === editionSlug)?.title ?? rc.edition;
 
+    const cost = isGold ? null : (rc.cost ?? null);
+    const damage = typeSlug === "aliado" ? (rc.power ?? null) : null;
+    const variantInput: CanonicalVariantInput = {
+      imageUrl: rc.image,
+      source: "reiko-pbx",
+      printingLabel: `${editionTitle} (${rc.isRework ? "Rework" : "Clásica"})`,
+      cost,
+      damage,
+      ability,
+      isRework: Boolean(rc.isRework),
+    };
     const prev = canonicalMap.get(banlistKey);
     if (prev && prev.isRework && !rc.isRework) {
+      upsertCanonicalVariant(prev, variantInput);
       if (!prev.printings.includes(editionTitle)) {
         prev.printings.push(editionTitle);
       }
@@ -936,7 +1030,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
       ? Array.from(new Set([...prev.printings, editionTitle]))
       : [editionTitle];
 
-    canonicalMap.set(banlistKey, {
+    const record: CanonicalCardRecord = {
       id: stableCardIdFromKey(`canonical:${banlistKey}`),
       edid: `REIKO-${rc.id}`,
       slug: slugify(name),
@@ -947,8 +1041,8 @@ async function runSyncPrimerBloqueCatalog(options?: {
       typeSlug,
       raceSlug,
       raritySlug: isBasicGold ? "oro" : "real",
-      cost: isGold ? null : (rc.cost ?? null),
-      damage: typeSlug === "aliado" ? (rc.power ?? null) : null,
+      cost,
+      damage,
       ability,
       flavour: "",
       keywordsMask: isUnique ? 1 : 0,
@@ -964,7 +1058,10 @@ async function runSyncPrimerBloqueCatalog(options?: {
       printings: mergedPrintings,
       imageUrl: rc.image,
       rawJson: rc as unknown as Record<string, unknown>,
-    });
+      variants: prev?.variants ?? [],
+    };
+    canonicalMap.set(banlistKey, record);
+    upsertCanonicalVariant(record, variantInput);
   }
 
   // =========================================================================
@@ -1002,6 +1099,14 @@ async function runSyncPrimerBloqueCatalog(options?: {
     const imageUrl = `${env.mylApiBaseUrl}/static/cards/${encodeURIComponent(raw.ed_edid || "126")}/${encodeURIComponent(raw.edid)}.png`;
 
     if (existing) {
+      upsertCanonicalVariant(existing, {
+        imageUrl,
+        source: "myl-lpb4",
+        printingLabel: "Leyendas PB 4.0",
+        cost,
+        damage,
+        ability,
+      });
       if (!existing.printings.includes("Leyendas PB 4.0")) {
         existing.printings.push("Leyendas PB 4.0");
       }
@@ -1048,7 +1153,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
       keywordsMask: isUnique ? keywordsMask | 1 : keywordsMask & ~1,
     });
 
-    canonicalMap.set(banlistKey, {
+    const record: CanonicalCardRecord = {
       id: stableCardIdFromKey(`canonical:${banlistKey}`),
       edid: `LPB4-${raw.edid}`,
       slug: slugify(name),
@@ -1076,6 +1181,16 @@ async function runSyncPrimerBloqueCatalog(options?: {
       printings: ["Leyendas PB 4.0"],
       imageUrl,
       rawJson: raw as unknown as Record<string, unknown>,
+      variants: [],
+    };
+    canonicalMap.set(banlistKey, record);
+    upsertCanonicalVariant(record, {
+      imageUrl,
+      source: "myl-lpb4",
+      printingLabel: "Leyendas PB 4.0",
+      cost,
+      damage,
+      ability,
     });
   }
 
@@ -1115,8 +1230,24 @@ async function runSyncPrimerBloqueCatalog(options?: {
       const banlistKey = normalizeBanlistKey(name);
       const existing = canonicalMap.get(banlistKey);
       const kitLabel = ELMETA_KIT_LABELS[rawKit] ?? rawKit;
+      const ability = cleanText(sanitizeElMetaStr(raw.Habilidad));
+      const cost = typeSlug === "oro" ? null : sanitizeElMetaInt(raw.Coste);
+      const damage = typeSlug === "aliado" ? sanitizeElMetaInt(raw.Fuerza) : null;
+      const ruta = sanitizeElMetaStr(raw.Ruta);
+      const imageUrl =
+        VERIFIED_IMAGE_OVERRIDES[normalizedName] ?? (ruta ? buildElMetaImageUrl(ruta) : "");
+      const variantInput: CanonicalVariantInput = {
+        imageUrl,
+        source: `elmeta-${rawKit || "pb"}`,
+        printingLabel: kitLabel || "Primer Bloque 2025/2026",
+        cost,
+        damage,
+        ability,
+        isRework: /rework|25 aniversario/i.test(kitLabel) ? true : undefined,
+      };
 
       if (existing) {
+        upsertCanonicalVariant(existing, variantInput);
         if (kitLabel && ELMETA_MODERN_KITS.has(rawKit) && !existing.printings.includes(kitLabel)) {
           existing.printings.push(kitLabel);
         }
@@ -1134,12 +1265,6 @@ async function runSyncPrimerBloqueCatalog(options?: {
         ELMETA_EDITION_CODE_MAP[edCode] ??
         defaultEdition;
 
-      const ability = cleanText(sanitizeElMetaStr(raw.Habilidad));
-      const cost = typeSlug === "oro" ? null : sanitizeElMetaInt(raw.Coste);
-      const damage = typeSlug === "aliado" ? sanitizeElMetaInt(raw.Fuerza) : null;
-      const ruta = sanitizeElMetaStr(raw.Ruta);
-      const imageUrl =
-        VERIFIED_IMAGE_OVERRIDES[normalizedName] ?? (ruta ? buildElMetaImageUrl(ruta) : "");
       const isGold = typeSlug === "oro";
       // Las cartas de ElMeta de kits 2025-2026 con Habilidad="NaN" NO son Oros básicos ilimitados:
       // son Oros con habilidad cuyo texto aún no se digitalizó en ElMeta (por ej. Estrella de Belén,
@@ -1153,7 +1278,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
       const isUnique = !isBasicGold && UNIQUE_CLAUSE_REGEX.test(ability);
       const rawId = sanitizeElMetaStr(raw.Id) || slugify(name);
 
-      canonicalMap.set(banlistKey, {
+      const record: CanonicalCardRecord = {
         id: stableCardIdFromKey(`canonical:${banlistKey}`),
         edid: `ELMETA-${rawId}`,
         slug: slugify(name),
@@ -1181,7 +1306,10 @@ async function runSyncPrimerBloqueCatalog(options?: {
         printings: [kitLabel || "Primer Bloque 2025/2026"],
         imageUrl,
         rawJson: raw as unknown as Record<string, unknown>,
-      });
+        variants: [],
+      };
+      canonicalMap.set(banlistKey, record);
+      upsertCanonicalVariant(record, variantInput);
     }
   }
 
@@ -1199,6 +1327,10 @@ async function runSyncPrimerBloqueCatalog(options?: {
     }
     if (isPlaceholderAbility(rec.ability)) {
       rec.ability = cleanText(patch.ability);
+      const sourceVariant = rec.variants.find((variant) => variant.imageUrl === rec.imageUrl);
+      if (sourceVariant && isPlaceholderAbility(sourceVariant.ability)) {
+        sourceVariant.ability = rec.ability;
+      }
     }
     if (rec.typeSlug === "oro" && rec.ability.length > 0) {
       rec.isBasicGold = false;
@@ -1239,7 +1371,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
         ? "jo-pb-2026"
         : "crpb-2026";
 
-    canonicalMap.set(banlistKey, {
+    const record: CanonicalCardRecord = {
       id: existing?.id ?? stableCardIdFromKey(`canonical:${banlistKey}`),
       edid: sup.code,
       slug: slugify(name),
@@ -1270,11 +1402,44 @@ async function runSyncPrimerBloqueCatalog(options?: {
       printings,
       imageUrl: sup.imageUrl,
       rawJson: sup as unknown as Record<string, unknown>,
+      variants: existing?.variants ?? [],
+    };
+    canonicalMap.set(banlistKey, record);
+    upsertCanonicalVariant(record, {
+      imageUrl: sup.imageUrl,
+      source: sourceTag,
+      printingLabel: sup.editionLabel,
+      cost: sup.cost,
+      damage: sup.damage,
+      ability: sup.ability,
+      isRework: sup.isRework,
     });
   }
 
   // =========================================================================
-  // CAPA 5: Guard de sanidad, IDs/edids únicos determinísticos y Banlist TAR/DAR
+  // CAPA 5: Arte alternativo oficial publicado en blog.myl.cl
+  // =========================================================================
+  const blogAltArts = await loadBlogAltArts({
+    canonicalKeys: new Set(canonicalMap.keys()),
+    preferSnapshot: options?.preferSnapshot,
+    snapshotsDir: SNAPSHOTS_DIR,
+  });
+  for (const item of blogAltArts) {
+    const existing = canonicalMap.get(item.banlistKey);
+    if (!existing) continue;
+    upsertCanonicalVariant(existing, {
+      source: "blog-myl",
+      printingLabel: item.printingLabel,
+      imageUrl: item.imageUrl,
+      isRework: item.isRework,
+      cost: existing.cost,
+      damage: existing.damage,
+      ability: existing.ability,
+    });
+  }
+
+  // =========================================================================
+  // CAPA 6: Guard de sanidad, IDs/edids únicos determinísticos y Banlist TAR/DAR
   // =========================================================================
   if (canonicalMap.size < MIN_CANONICAL_PB_CARDS) {
     throw new Error(
@@ -1287,6 +1452,12 @@ async function runSyncPrimerBloqueCatalog(options?: {
     banMap.set(rule.normalizedName, { banStatus: rule.banStatus, maxCopies: rule.maxCopies });
   }
   for (const record of canonicalMap.values()) {
+    const defaultVariant =
+      record.variants.find((variant) => variant.imageUrl === record.imageUrl.trim()) ??
+      record.variants[0];
+    for (const variant of record.variants) {
+      variant.isDefault = variant === defaultVariant;
+    }
     computeFinalCardLimits(record, banMap);
     record.semantics = resolveCardSemanticsWithCache({
       name: record.name,
@@ -1303,7 +1474,7 @@ async function runSyncPrimerBloqueCatalog(options?: {
   }
 
   // =========================================================================
-  // CAPA 6: Persistencia atómica en PostgreSQL + remapeo seguro de deck_cards
+  // CAPA 7: Persistencia atómica en PostgreSQL + remapeo seguro de deck_cards
   // =========================================================================
   const client = await pool.connect();
   try {
@@ -1473,6 +1644,40 @@ async function runSyncPrimerBloqueCatalog(options?: {
           JSON.stringify(card.semantics ?? {}),
         ],
       );
+
+      await client.query("UPDATE card_variants SET is_default = FALSE WHERE card_id = $1", [card.id]);
+      for (const variant of card.variants) {
+        await client.query(
+          `INSERT INTO card_variants (
+             card_id, variant_key, source, printing_label, image_url,
+             is_rework, cost, damage, ability, is_default, updated_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+           ON CONFLICT (variant_key) DO UPDATE SET
+             card_id = EXCLUDED.card_id,
+             source = EXCLUDED.source,
+             printing_label = EXCLUDED.printing_label,
+             image_url = EXCLUDED.image_url,
+             is_rework = EXCLUDED.is_rework,
+             cost = EXCLUDED.cost,
+             damage = EXCLUDED.damage,
+             ability = EXCLUDED.ability,
+             is_default = EXCLUDED.is_default,
+             updated_at = NOW()`,
+          [
+            card.id,
+            variant.variantKey,
+            variant.source,
+            variant.printingLabel,
+            variant.imageUrl,
+            variant.isRework,
+            variant.cost,
+            variant.damage,
+            variant.ability,
+            variant.isDefault,
+          ],
+        );
+      }
     }
 
     if (remapPairs.length > 0) {
@@ -1488,18 +1693,20 @@ async function runSyncPrimerBloqueCatalog(options?: {
            DELETE FROM deck_cards dc
            USING mapping m
            WHERE dc.card_id = m.old_id
-           RETURNING dc.deck_id, m.new_id AS card_id, dc.quantity
+           RETURNING dc.deck_id, m.new_id AS card_id, dc.quantity, dc.variant_id
          ),
          remapped AS (
-           SELECT d.deck_id, d.card_id, SUM(d.quantity)::int AS qty
+           SELECT d.deck_id, d.card_id, SUM(d.quantity)::int AS qty, MAX(d.variant_id) AS variant_id
            FROM deleted d
            GROUP BY d.deck_id, d.card_id
          )
-         INSERT INTO deck_cards (deck_id, card_id, quantity)
-         SELECT r.deck_id, r.card_id, LEAST($3::int, GREATEST(1, r.qty))
+         INSERT INTO deck_cards (deck_id, card_id, quantity, variant_id)
+         SELECT r.deck_id, r.card_id, LEAST($3::int, GREATEST(1, r.qty)), r.variant_id
          FROM remapped r
          ON CONFLICT (deck_id, card_id)
-         DO UPDATE SET quantity = LEAST($3::int, deck_cards.quantity + EXCLUDED.quantity)`,
+         DO UPDATE SET
+           quantity = LEAST($3::int, deck_cards.quantity + EXCLUDED.quantity),
+           variant_id = COALESCE(deck_cards.variant_id, EXCLUDED.variant_id)`,
         [oldIds, newIds, PRIMER_BLOQUE_DECK_SIZE],
       );
     }

@@ -264,7 +264,6 @@ export const KIT_RACIAL_2026_CARDS: readonly OfficialSupplementCard[] = [
     isRework: false,
     isUnique: false,
     isOroInicial: false,
-    subtypes: "Draco",
     editionLabel: "Colección Racial Dragón 2026 (CRPB26)",
     imageUrl: "https://blog.myl.cl/wp-content/uploads/2026/11/sdfsfsfsfdsfs.png",
   },

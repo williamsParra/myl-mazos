@@ -6,8 +6,10 @@ import {
   getCandidateCardsForRecommendations,
   getCardsByIds,
   getCatalogMeta,
+  getVariantsByCardId,
   queryCards,
 } from "../repositories/cardRepository.js";
+import { getBadFeedbackFilter, makeCanonicalPairKey } from "../repositories/feedbackRepository.js";
 import { syncPrimerBloqueCatalog } from "../services/syncService.js";
 import type { DeckFormatMode } from "../types/domain.js";
 
@@ -65,6 +67,20 @@ catalogRouter.get("/cards", async (req, res, next) => {
   }
 });
 
+catalogRouter.get("/cards/:id/variants", async (req, res, next) => {
+  try {
+    const cardId = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(cardId) || cardId <= 0) {
+      res.status(400).json({ error: "ID de carta inválido" });
+      return;
+    }
+    const variants = await getVariantsByCardId(cardId);
+    res.json({ cardId, variants });
+  } catch (err) {
+    next(err);
+  }
+});
+
 const combosQuerySchema = z.object({
   format: z.enum(["racial-edicion", "racial-libre", "libre"]).default("racial-edicion"),
 });
@@ -98,8 +114,18 @@ catalogRouter.get("/cards/:id/combos", async (req, res, next) => {
       editionSlug: card.editionSlug,
     });
 
-    const combos = exploreCombosForCard(card, candidates, format, 24);
-    const engines = exploreEnginesForCard(card, candidates, format, 4);
+    const [rawCombos, rawEngines, badFeedback] = await Promise.all([
+      Promise.resolve(exploreCombosForCard(card, candidates, format, 32)),
+      Promise.resolve(exploreEnginesForCard(card, candidates, format, 6)),
+      getBadFeedbackFilter().catch(() => ({ pairKeys: new Set<string>(), engineKeys: new Set<string>() })),
+    ]);
+
+    const combos = rawCombos
+      .filter((c) => !badFeedback.pairKeys.has(makeCanonicalPairKey(card.id, c.partner.id)))
+      .slice(0, 24);
+    const engines = rawEngines
+      .filter((e) => !badFeedback.engineKeys.has(`engine:${e.id}`))
+      .slice(0, 4);
     res.json({
       card,
       format,

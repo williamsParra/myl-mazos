@@ -11,6 +11,7 @@ services:
       - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - myl_pg_data:/var/lib/postgresql/data
+      - ./server/data/seed/catalog-seed.sql.gz:/docker-entrypoint-initdb.d/01-catalog-seed.sql.gz:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-myl_user} -d ${POSTGRES_DB:-myl_deckbuilder}"]
       interval: 5s

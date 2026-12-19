@@ -76,7 +76,27 @@ function abilityMentionsWord(text: string, word: string): boolean {
   return re.test(text);
 }
 
+const NOMINAL_ALLY_SUBTYPES = new Set([
+  "draco",
+  "sir",
+  "goblin",
+  "amazona",
+  "musa",
+  "minotauro",
+  "sidhe",
+]);
+
 function cardHasSubtype(card: CardDTO, subtype: string): boolean {
+  const normSubtype = normalizeCardName(subtype);
+  // En MyL Primer Bloque, para Aliados los subtipos nominales (Draco, Sir, Goblin, etc.)
+  // exigen que el nombre del aliado contenga el término (ej. "Draco Águila"), evitando
+  // falsos positivos con aliados de la misma raza como Nathair-Teine (Dragón, no Draco).
+  if (card.typeSlug === "aliado" && NOMINAL_ALLY_SUBTYPES.has(normSubtype)) {
+    return (
+      abilityMentionsWord(card.normalizedName, normSubtype) ||
+      abilityMentionsWord(card.name, subtype)
+    );
+  }
   if (card.subtypes && abilityMentionsWord(card.subtypes, subtype)) return true;
   return abilityMentionsWord(card.name, subtype);
 }

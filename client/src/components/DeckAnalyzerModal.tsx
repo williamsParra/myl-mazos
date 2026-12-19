@@ -8,19 +8,23 @@ import {
   Layers,
   Loader2,
   ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import { mylApi } from "../api/mylApi";
 import {
   DEFAULT_ANALYTICS_OPTIONS,
   type AnalyticsOptions,
+  type AutocompleteAddition,
   type DeckAnalyticsReport,
+  type SmartSwapSuggestion,
 } from "../types/analytics";
 import type { CardDTO, DeckCardEntry, DeckFormatMode } from "../types/myl";
 import { AnalyticsOverviewTab } from "./analytics/AnalyticsOverviewTab";
 import { CompareWhatIfTab } from "./analytics/CompareWhatIfTab";
 import { CompositionInteractionTab } from "./analytics/CompositionInteractionTab";
 import { EconomyCurveTab } from "./analytics/EconomyCurveTab";
+import { OptimizerTab } from "./analytics/OptimizerTab";
 import { SimulationTab } from "./analytics/SimulationTab";
 import { TestHandTab } from "./analytics/TestHandTab";
 
@@ -34,10 +38,13 @@ interface DeckAnalyzerModalProps {
   onClose: () => void;
   onAddCard: (card: CardDTO) => void;
   onInspectCard: (card: CardDTO) => void;
+  onApplySwap?: (swap: SmartSwapSuggestion) => void;
+  onApplyAutocomplete?: (additions: AutocompleteAddition[]) => void;
 }
 
 type DashboardTab =
   | "overview"
+  | "optimizer"
   | "composition"
   | "economy"
   | "simulation"
@@ -46,6 +53,7 @@ type DashboardTab =
 
 const TABS: Array<{ id: DashboardTab; label: string; icon: typeof BarChart3 }> = [
   { id: "overview", label: "Balance & Resumen", icon: ShieldCheck },
+  { id: "optimizer", label: "Optimizador", icon: Sparkles },
   { id: "composition", label: "Composición & Interacción", icon: Layers },
   { id: "economy", label: "Economía & Curva", icon: Coins },
   { id: "simulation", label: "Simulador Goldfish", icon: Dice5 },
@@ -61,6 +69,8 @@ export function DeckAnalyzerModal({
   entries,
   onClose,
   onInspectCard,
+  onApplySwap,
+  onApplyAutocomplete,
 }: DeckAnalyzerModalProps) {
   const [tab, setTab] = useState<DashboardTab>("overview");
   const [options, setOptions] = useState<AnalyticsOptions>(DEFAULT_ANALYTICS_OPTIONS);
@@ -214,7 +224,7 @@ export function DeckAnalyzerModal({
             <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 p-5 text-sm text-rose-200">
               {error}
             </div>
-          ) : loading && !report && tab !== "test-hand" && tab !== "compare" ? (
+          ) : loading && !report && tab !== "test-hand" && tab !== "compare" && tab !== "optimizer" ? (
             <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
               <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
               <span className="text-xs">
@@ -227,6 +237,15 @@ export function DeckAnalyzerModal({
                 <AnalyticsOverviewTab
                   report={report}
                   onSelectCardById={handleSelectCardById}
+                />
+              )}
+              {tab === "optimizer" && (
+                <OptimizerTab
+                  format={format}
+                  entries={entries}
+                  onInspectCard={onInspectCard}
+                  onApplySwap={(swap) => onApplySwap?.(swap)}
+                  onApplyAutocomplete={(additions) => onApplyAutocomplete?.(additions)}
                 />
               )}
               {tab === "composition" && report && (

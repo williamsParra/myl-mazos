@@ -20,6 +20,7 @@ import {
   EMPTY_CARD_FILTERS,
   type CardSearchFiltersState,
 } from "../shared/CardSearchFilterBar";
+import { CardHoverPreview, useCardHoverPreview } from "../shared/CardHoverPreview";
 
 interface InlineCardBrowserProps {
   meta: CatalogMetaResponse | null;
@@ -78,6 +79,7 @@ export function InlineCardBrowser({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const { hoverPreview, scheduleHoverPreview, clearHoverPreview } = useCardHoverPreview();
 
   // Debounce solo para el campo de texto
   useEffect(() => {
@@ -277,6 +279,7 @@ export function InlineCardBrowser({
                   key={card.id}
                   draggable={!atMax}
                   onDragStart={(e) => {
+                    clearHoverPreview();
                     if (!atMax) onStartDrag(card, e);
                   }}
                   onDragEnd={onEndDrag}
@@ -290,7 +293,12 @@ export function InlineCardBrowser({
                 >
                   <button
                     type="button"
-                    onClick={() => onInspectCard(card)}
+                    onClick={() => {
+                      clearHoverPreview();
+                      onInspectCard(card);
+                    }}
+                    onMouseEnter={(e) => scheduleHoverPreview(card, e.currentTarget)}
+                    onMouseLeave={clearHoverPreview}
                     className="relative aspect-[5/7] w-full overflow-hidden bg-[#0B0B0D] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A93B]"
                     title={`${card.name} — Clic para inspeccionar`}
                   >
@@ -390,6 +398,7 @@ export function InlineCardBrowser({
           </button>
         </div>
       )}
+      <CardHoverPreview preview={hoverPreview} hidden={Boolean(dragging)} />
     </aside>
   );
 }

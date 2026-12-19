@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  Columns3,
   Copy,
   Download,
   FilePlus2,
@@ -30,6 +31,7 @@ import type {
   DeckValidationResult,
 } from "../types/myl";
 import { InlineCardBrowser } from "./editor/InlineCardBrowser";
+import { CardHoverPreview, useCardHoverPreview } from "./shared/CardHoverPreview";
 
 interface DecksManagerViewProps {
   savedDecks: DeckSummaryDTO[];
@@ -62,8 +64,59 @@ interface DecksManagerViewProps {
 }
 
 type GroupMode = "type" | "cost";
-type DisplayMode = "stacks" | "expanded" | "list";
+type DisplayMode = "curve" | "stacks" | "expanded" | "list";
+type CardDensity = "sm" | "md" | "lg";
 type BrowserLayout = "side" | "bottom" | "hidden";
+
+const CURVE_COLUMNS: Array<{
+  key: string;
+  label: string;
+  match: (e: DeckCardEntry) => boolean;
+}> = [
+  { key: "oro", label: "Oros", match: (e) => e.card.typeSlug === "oro" },
+  {
+    key: "0-1",
+    label: "Coste 0–1",
+    match: (e) => e.card.typeSlug !== "oro" && (e.card.cost ?? 0) <= 1,
+  },
+  {
+    key: "2",
+    label: "Coste 2",
+    match: (e) => e.card.typeSlug !== "oro" && (e.card.cost ?? 0) === 2,
+  },
+  {
+    key: "3",
+    label: "Coste 3",
+    match: (e) => e.card.typeSlug !== "oro" && (e.card.cost ?? 0) === 3,
+  },
+  {
+    key: "4",
+    label: "Coste 4",
+    match: (e) => e.card.typeSlug !== "oro" && (e.card.cost ?? 0) === 4,
+  },
+  {
+    key: "5+",
+    label: "Coste 5+",
+    match: (e) => e.card.typeSlug !== "oro" && (e.card.cost ?? 0) >= 5,
+  },
+];
+
+function getGridClasses(density: CardDensity, browserLayout: BrowserLayout): string {
+  const isSide = browserLayout === "side";
+  if (density === "sm") {
+    return isSide
+      ? "grid-cols-4 sm:grid-cols-5 md:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8"
+      : "grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10";
+  }
+  if (density === "md") {
+    return isSide
+      ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6"
+      : "grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8";
+  }
+  return isSide
+    ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4"
+    : "grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6";
+}
 
 const TYPE_SECTIONS: Array<{ slug: string; label: string }> = [
   { slug: "aliado", label: "Aliados" },
@@ -115,8 +168,10 @@ export function DecksManagerView({
 }: DecksManagerViewProps) {
   const [groupMode, setGroupMode] = useState<GroupMode>("type");
   const [displayMode, setDisplayMode] = useState<DisplayMode>("stacks");
+  const [cardDensity, setCardDensity] = useState<CardDensity>("sm");
   const [browserLayout, setBrowserLayout] = useState<BrowserLayout>("side");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { hoverPreview, scheduleHoverPreview, clearHoverPreview } = useCardHoverPreview();
 
   // Al entrar a Mis Mazos, si no hay mazo cargado todavía y existen mazos guardados, cargar el primero automáticamente
   useEffect(() => {
@@ -174,6 +229,23 @@ export function DecksManagerView({
       }
     }
     return { detectedRaceSlug: topRace, detectedEditionSlug: topEd };
+  }, [activeDeckEntries]);
+
+  // Columnas por curva para la Vista Curva (pilas solapadas estilo Moxfield/Arena)
+  const curveColumns = useMemo(() => {
+    const sorted = [...activeDeckEntries].sort(
+      (a, b) =>
+        (a.card.typeSlug === "aliado" ? 0 : 1) - (b.card.typeSlug === "aliado" ? 0 : 1) ||
+        (a.card.cost ?? -1) - (b.card.cost ?? -1) ||
+        a.card.name.localeCompare(b.card.name),
+    );
+    const cols = CURVE_COLUMNS.map((col) => {
+      const items = sorted.filter(col.match);
+      const count = items.reduce((s, e) => s + e.quantity, 0);
+      return { key: col.key, label: col.label, items, count };
+    }).filter((c) => c.items.length > 0);
+    const maxCount = Math.max(1, ...cols.map((c) => c.count));
+    return cols.map((c) => ({ ...c, pct: Math.round((c.count / maxCount) * 100) }));
   }, [activeDeckEntries]);
 
   // Secciones agrupadas del mazo
@@ -407,34 +479,48 @@ export function DecksManagerView({
       {/* 2. Sub-barra de controles del Lienzo + posición del Buscador */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#23232A] bg-[#0B0B0D] px-4 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Agrupar por */}
-          <div className="inline-flex rounded-md border border-[#23232A] bg-[#121215] p-0.5">
-            <button
-              type="button"
-              onClick={() => setGroupMode("type")}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
-                groupMode === "type"
-                  ? "bg-[#222228] text-[#F4F4F6]"
-                  : "text-[#71717A] hover:text-[#A1A1AA]"
-              }`}
-            >
-              Por Tipo
-            </button>
-            <button
-              type="button"
-              onClick={() => setGroupMode("cost")}
-              className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
-                groupMode === "cost"
-                  ? "bg-[#222228] text-[#F4F4F6]"
-                  : "text-[#71717A] hover:text-[#A1A1AA]"
-              }`}
-            >
-              Por Curva
-            </button>
-          </div>
+          {/* Agrupar por (aplica en Pilas / 50 Cartas / Lista) */}
+          {displayMode !== "curve" && (
+            <div className="inline-flex rounded-md border border-[#23232A] bg-[#121215] p-0.5">
+              <button
+                type="button"
+                onClick={() => setGroupMode("type")}
+                className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                  groupMode === "type"
+                    ? "bg-[#222228] text-[#F4F4F6]"
+                    : "text-[#71717A] hover:text-[#A1A1AA]"
+                }`}
+              >
+                Por Tipo
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupMode("cost")}
+                className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                  groupMode === "cost"
+                    ? "bg-[#222228] text-[#F4F4F6]"
+                    : "text-[#71717A] hover:text-[#A1A1AA]"
+                }`}
+              >
+                Por Curva
+              </button>
+            </div>
+          )}
 
           {/* Vista */}
           <div className="inline-flex rounded-md border border-[#23232A] bg-[#121215] p-0.5">
+            <button
+              type="button"
+              onClick={() => setDisplayMode("curve")}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                displayMode === "curve"
+                  ? "bg-[#222228] text-[#E5A93B]"
+                  : "text-[#71717A] hover:text-[#A1A1AA]"
+              }`}
+              title="Columnas por curva con pilas solapadas"
+            >
+              <Columns3 className="h-3 w-3" /> Curva
+            </button>
             <button
               type="button"
               onClick={() => setDisplayMode("stacks")}
@@ -470,8 +556,31 @@ export function DecksManagerView({
             </button>
           </div>
 
-          <span className="hidden text-[11px] text-[#71717A] md:inline">
-            Clic derecho en una carta para quitar 1 copia · Arrastra para agregar o sacar
+          {/* Tamaño / Densidad de cartas S / M / L */}
+          {displayMode !== "list" && (
+            <div
+              className="inline-flex items-center rounded-md border border-[#23232A] bg-[#121215] p-0.5"
+              title="Tamaño de cartas en el mazo"
+            >
+              {(["sm", "md", "lg"] as const).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setCardDensity(size)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors duration-150 ${
+                    cardDensity === size
+                      ? "bg-[#222228] text-[#E5A93B]"
+                      : "text-[#71717A] hover:text-[#A1A1AA]"
+                  }`}
+                >
+                  {size === "sm" ? "S" : size === "md" ? "M" : "L"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <span className="hidden text-[11px] text-[#71717A] xl:inline">
+            Clic derecho: quitar 1 · Hover: vista rápida
           </span>
         </div>
 
@@ -613,6 +722,144 @@ export function DecksManagerView({
                 </button>
               )}
             </div>
+          ) : displayMode === "curve" ? (
+            <div className="flex items-start gap-3 overflow-x-auto pb-8">
+              {curveColumns.map((col) => {
+                const colWidth =
+                  cardDensity === "sm"
+                    ? "w-[126px]"
+                    : cardDensity === "md"
+                      ? "w-[148px]"
+                      : "w-[174px]";
+                const overlapClass =
+                  cardDensity === "sm"
+                    ? "-mt-[126px]"
+                    : cardDensity === "md"
+                      ? "-mt-[150px]"
+                      : "-mt-[178px]";
+                return (
+                  <div key={col.key} className={`${colWidth} shrink-0`}>
+                    <div className="mb-2 border-b border-[#23232A] pb-1.5">
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                          {col.label}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold tabular-nums text-[#F4F4F6]">
+                          {col.count}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-[2px] w-full overflow-hidden rounded-full bg-[#19191E]">
+                        <div
+                          className="h-full bg-[#E5A93B]"
+                          style={{ width: `${col.pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col pt-1">
+                      {col.items.map((entry, idx) => (
+                        <div
+                          key={entry.card.id}
+                          draggable
+                          onDragStart={(e) => {
+                            clearHoverPreview();
+                            startDrag("deck", entry.card, e);
+                          }}
+                          onDragEnd={endDrag}
+                          onMouseEnter={(e) => scheduleHoverPreview(entry.card, e.currentTarget)}
+                          onMouseLeave={clearHoverPreview}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            clearHoverPreview();
+                            onRemoveCard(entry.card.id);
+                          }}
+                          style={{ zIndex: idx + 1 }}
+                          className={`group relative cursor-grab overflow-hidden rounded-md border border-[#23232A] bg-[#121215] transition-transform duration-150 hover:z-30 hover:-translate-y-1.5 hover:border-[#E5A93B] active:cursor-grabbing ${
+                            idx > 0 ? overlapClass : ""
+                          } ${entry.quantity > 1 ? "shadow-[2px_2px_0_0_#23232A]" : ""}`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearHoverPreview();
+                              onInspectCard(entry.card);
+                            }}
+                            className="relative block aspect-[5/7] w-full overflow-hidden bg-[#0B0B0D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A93B]"
+                            title={`${entry.card.name} — Clic: detalle · Clic derecho: quitar 1`}
+                          >
+                            {entry.card.imageUrl ? (
+                              <img
+                                src={entry.card.imageUrl}
+                                alt={entry.card.name}
+                                loading="lazy"
+                                draggable={false}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#71717A]">
+                                {entry.card.name}
+                              </div>
+                            )}
+
+                            {/* Franja superior siempre visible para leer la pila solapada */}
+                            <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-1 bg-[#0B0B0D]/85 px-1.5 py-0.5 text-[10px] border-b border-[#23232A]/70">
+                              <span className="truncate font-medium text-[#F4F4F6]">
+                                {entry.card.name}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] font-bold tabular-nums text-[#E5A93B]">
+                                ×{entry.quantity}
+                              </span>
+                            </div>
+
+                            {/* Controles rápidos al hover */}
+                            <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1 bg-[#0B0B0D]/90 px-1.5 py-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveCard(entry.card.id);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    onRemoveCard(entry.card.id);
+                                  }
+                                }}
+                                aria-label={`Quitar 1 copia de ${entry.card.name}`}
+                                className="flex h-5 w-5 items-center justify-center rounded bg-rose-600/90 text-white hover:bg-rose-500"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </span>
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onAddCard(entry.card);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    onAddCard(entry.card);
+                                  }
+                                }}
+                                aria-label={`Agregar 1 copia de ${entry.card.name}`}
+                                className="flex h-5 w-5 items-center justify-center rounded bg-[#E5A93B] text-[#0B0B0D] hover:bg-[#EFC062]"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </span>
+                            </div>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="space-y-5">
               {groupedSections.map((section) => (
@@ -680,26 +927,30 @@ export function DecksManagerView({
                       ))}
                     </div>
                   ) : (
-                    <div
-                      className={`grid gap-2.5 ${
-                        browserLayout === "side"
-                          ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-5"
-                          : "grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8"
-                      }`}
-                    >
+                    <div className={`grid gap-2 ${getGridClasses(cardDensity, browserLayout)}`}>
                       {section.items.flatMap((entry) => {
                         const copiesToRender = displayMode === "expanded" ? entry.quantity : 1;
                         return Array.from({ length: copiesToRender }).map((_, copyIdx) => (
                           <div
                             key={`${entry.card.id}-${copyIdx}`}
                             draggable
-                            onDragStart={(e) => startDrag("deck", entry.card, e)}
+                            onDragStart={(e) => {
+                              clearHoverPreview();
+                              startDrag("deck", entry.card, e);
+                            }}
                             onDragEnd={endDrag}
+                            onMouseEnter={(e) => scheduleHoverPreview(entry.card, e.currentTarget)}
+                            onMouseLeave={clearHoverPreview}
                             onContextMenu={(e) => {
                               e.preventDefault();
+                              clearHoverPreview();
                               onRemoveCard(entry.card.id);
                             }}
-                            className="group relative cursor-grab overflow-hidden rounded-md border border-[#23232A] bg-[#121215] transition-colors duration-150 hover:border-[#E5A93B]/70 active:cursor-grabbing"
+                            className={`group relative cursor-grab overflow-hidden rounded-md border border-[#23232A] bg-[#121215] transition-colors duration-150 hover:border-[#E5A93B]/70 active:cursor-grabbing ${
+                              displayMode === "stacks" && entry.quantity > 1
+                                ? "shadow-[2px_2px_0_0_#23232A]"
+                                : ""
+                            }`}
                           >
                             <button
                               type="button"
@@ -814,6 +1065,8 @@ export function DecksManagerView({
           </div>
         )}
       </div>
+
+      <CardHoverPreview preview={hoverPreview} hidden={Boolean(dragging)} />
     </div>
   );
 }
