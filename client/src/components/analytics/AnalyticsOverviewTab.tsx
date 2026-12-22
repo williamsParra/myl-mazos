@@ -14,10 +14,16 @@ import type {
   DeckAnalyticsReport,
   DiagnosticItem,
 } from "../../types/analytics";
+import type { CardDTO, DeckCardEntry, DeckFormatMode } from "../../types/myl";
+import { DeckPowerRadarSection } from "./DeckPowerRadarSection";
 
 interface AnalyticsOverviewTabProps {
   report: DeckAnalyticsReport;
+  entries: DeckCardEntry[];
+  format: DeckFormatMode;
   onSelectCardById: (cardId: number) => void;
+  onInspectCard: (card: CardDTO) => void;
+  onAddCard: (card: CardDTO) => void;
 }
 
 function pct(value: number, decimals = 1): string {
@@ -144,7 +150,11 @@ function DiagnosticCard({
 
 export function AnalyticsOverviewTab({
   report,
+  entries,
+  format,
   onSelectCardById,
+  onInspectCard,
+  onAddCard,
 }: AnalyticsOverviewTabProps) {
   const { composition, economy, combat, balance, diagnostics, simulation } = report;
   const totalChecks = balance.items.length || 1;
@@ -237,6 +247,15 @@ export function AnalyticsOverviewTab({
       </div>
 
       {/* Checklist de balance */}
+      {/* Nivel de Poder del Mazo + Radar de Staples Faltantes por Edición */}
+      <DeckPowerRadarSection
+        entries={entries}
+        format={format}
+        onInspectCard={onInspectCard}
+        onAddCard={onAddCard}
+      />
+
+      {/* Checklist Matemático de Consistencia */}
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <h3 className="text-sm font-semibold text-slate-100">Checklist Matemático de Consistencia</h3>
         <p className="mt-0.5 text-xs text-slate-400">

@@ -106,7 +106,7 @@ export function CompareWhatIfTab({
               cards: otherDeck.cards.map((c) => ({ cardId: c.card.id, quantity: c.quantity })),
             },
             options,
-            includeSimulation: true,
+            includeSimulation: false,
           },
           controller.signal,
         ),
@@ -136,7 +136,7 @@ export function CompareWhatIfTab({
         a: { name: `${currentDeckName || "Original"} (Base)`, format: currentFormat, cards: currentPayload },
         b: { name: `${currentDeckName || "Original"} (What-If)`, format: currentFormat, cards: modifiedCards },
         options,
-        includeSimulation: true,
+        includeSimulation: false,
       })
       .then((res) => setComparison(res))
       .catch((err) => setError((err as Error).message || "Error al calcular What-If"))

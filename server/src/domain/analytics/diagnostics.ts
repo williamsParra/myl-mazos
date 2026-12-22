@@ -5,7 +5,7 @@
  */
 import type { DeckCardEntry } from "../../types/domain.js";
 import { PRIMER_BLOQUE_BENCHMARKS, type RangeBenchmark } from "./benchmarks.js";
-import { round, toCardRef } from "./cardPredicates.js";
+import { normalizeAnalyticsText, round, toCardRef } from "./cardPredicates.js";
 import type {
   BalanceChecklistItem,
   BalanceSummary,
@@ -37,10 +37,7 @@ function formatRange(range: RangeBenchmark, unit: string): string {
 }
 
 function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  return normalizeAnalyticsText(text);
 }
 
 export function buildDiagnosticsAndBalance(params: {

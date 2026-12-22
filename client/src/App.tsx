@@ -6,21 +6,46 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { mylApi } from "./api/mylApi";
 import { AppNavSidebar, type AppNavTab } from "./components/AppNavSidebar";
-import { CardComboExplorerModal } from "./components/CardComboExplorerModal";
 import { CardGrid } from "./components/CardGrid";
 import { CardModal } from "./components/CardModal";
-import { DeckAnalyzerModal } from "./components/DeckAnalyzerModal";
 import { DeckImportExportModal } from "./components/DeckImportExportModal";
 import { DeckSidebar } from "./components/DeckSidebar";
 import { DecksManagerView } from "./components/DecksManagerView";
+import { useInventory } from "./hooks/useInventory";
+
+const CardComboExplorerModal = lazy(() =>
+  import("./components/CardComboExplorerModal").then((m) => ({
+    default: m.CardComboExplorerModal,
+  })),
+);
+const DeckAnalyzerModal = lazy(() =>
+  import("./components/DeckAnalyzerModal").then((m) => ({
+    default: m.DeckAnalyzerModal,
+  })),
+);
+const DeckMissingModal = lazy(() =>
+  import("./components/DeckMissingModal").then((m) => ({
+    default: m.DeckMissingModal,
+  })),
+);
+const DeckSnapshotsModal = lazy(() =>
+  import("./components/DeckSnapshotsModal").then((m) => ({
+    default: m.DeckSnapshotsModal,
+  })),
+);
+const InventoryView = lazy(() =>
+  import("./components/InventoryView").then((m) => ({
+    default: m.InventoryView,
+  })),
+);
 import {
   CardSearchFilterBar,
   type CardSearchFiltersState,
+  type CardSortOption,
 } from "./components/shared/CardSearchFilterBar";
-import type { AutocompleteAddition, SmartSwapSuggestion } from "./types/analytics";
 import {
   getEffectiveMaxCopies,
   getFormatLabel,
@@ -34,6 +59,8 @@ import {
   type DeckStatsResult,
   type DeckSummaryDTO,
   type DeckValidationResult,
+  type FunctionalRole,
+  type KeywordTag,
 } from "./types/myl";
 
 const RACES_BY_EDITION: Record<string, Set<string>> = {
@@ -60,6 +87,9 @@ export function App() {
   const [costFilter, setCostFilter] = useState("");
   const [damageFilter, setDamageFilter] = useState("");
   const [subtypeFilter, setSubtypeFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState<FunctionalRole | "">("");
+  const [keywordFilter, setKeywordFilter] = useState<KeywordTag | "">("");
+  const [sortFilter, setSortFilter] = useState<CardSortOption>("default");
   const [hideBanned, setHideBanned] = useState(false);
   const [onlyReworks, setOnlyReworks] = useState(false);
 
@@ -70,6 +100,7 @@ export function App() {
   const [deckDescription, setDeckDescription] = useState("");
   const [format, setFormat] = useState<DeckFormatMode>("racial-edicion");
   const [deckEntries, setDeckEntries] = useState<DeckCardEntry[]>([]);
+  const [maybeboardEntries, setMaybeboardEntries] = useState<DeckCardEntry[]>([]);
   const [validation, setValidation] = useState<DeckValidationResult | null>(null);
   const [stats, setStats] = useState<DeckStatsResult | null>(null);
 
@@ -84,6 +115,8 @@ export function App() {
   const [inspectedCard, setInspectedCard] = useState<CardDTO | null>(null);
   const [comboExplorerCard, setComboExplorerCard] = useState<CardDTO | null>(null);
   const [analyzerOpen, setAnalyzerOpen] = useState(false);
+  const [missingModalOpen, setMissingModalOpen] = useState(false);
+  const [snapshotsModalOpen, setSnapshotsModalOpen] = useState(false);
   const [ioModalMode, setIoModalMode] = useState<"import" | "export" | null>(null);
   const [exportText, setExportText] = useState("");
   const [savingDeck, setSavingDeck] = useState(false);
@@ -199,6 +232,18 @@ export function App() {
     void loadMetaAndDecks();
   }, [loadMetaAndDecks]);
 
+  const {
+    items: inventoryItems,
+    summary: inventorySummary,
+    loading: loadingInventory,
+    error: inventoryError,
+    inventoryQuantities,
+    reload: loadInventory,
+    upsertItem: handleUpsertInventoryItem,
+    deleteItem: handleDeleteInventoryItem,
+    adjustQuick: handleAdjustInventoryQuick,
+  } = useInventory(showToast);
+
   const loadCards = useCallback(
     async (signal?: AbortSignal) => {
       setLoadingCards(true);
@@ -212,6 +257,9 @@ export function App() {
             cost: costFilter || undefined,
             damage: damageFilter || undefined,
             subtype: subtypeFilter || undefined,
+            role: roleFilter || undefined,
+            keyword: keywordFilter || undefined,
+            sort: sortFilter !== "default" ? sortFilter : undefined,
             hideBanned: hideBanned || undefined,
             onlyReworks: onlyReworks || undefined,
             page,
@@ -242,10 +290,13 @@ export function App() {
       debouncedQuery,
       editionFilter,
       hideBanned,
+      keywordFilter,
       onlyReworks,
       page,
       raceFilter,
+      roleFilter,
       showToast,
+      sortFilter,
       subtypeFilter,
       typeFilter,
     ],
@@ -315,62 +366,52 @@ export function App() {
     );
   }, []);
 
-  const handleApplySwap = useCallback(
-    (swap: SmartSwapSuggestion) => {
-      setDeckEntries((prev) => {
-        const nextMap = new Map<number, DeckCardEntry>();
-        for (const entry of prev) {
-          nextMap.set(entry.card.id, { ...entry });
-        }
-        const rem = nextMap.get(swap.remove.card.id);
-        if (rem) {
-          const remaining = rem.quantity - swap.remove.quantity;
-          if (remaining > 0) {
-            nextMap.set(rem.card.id, { ...rem, quantity: remaining });
-          } else {
-            nextMap.delete(rem.card.id);
-          }
-        }
-        const maxAllowed = getEffectiveMaxCopies(swap.add.card, format);
-        if (maxAllowed > 0) {
-          const existingAdd = nextMap.get(swap.add.card.id);
-          const nextQty = Math.min(maxAllowed, (existingAdd?.quantity ?? 0) + swap.add.quantity);
-          if (nextQty > 0) {
-            nextMap.set(swap.add.card.id, { card: swap.add.card, quantity: nextQty });
-          }
-        }
-        return [...nextMap.values()];
-      });
-      showToast(
-        "ok",
-        `Swap aplicado: −${swap.remove.quantity} ${swap.remove.card.name} → +${swap.add.quantity} ${swap.add.card.name}`,
-      );
+  const handleAddToMaybeboard = useCallback((card: CardDTO) => {
+    setMaybeboardEntries((prev) => {
+      const existing = prev.find((e) => e.card.id === card.id);
+      if (existing) {
+        if (existing.quantity >= 50) return prev;
+        return prev.map((e) =>
+          e.card.id === card.id ? { ...e, quantity: e.quantity + 1 } : e,
+        );
+      }
+      return [...prev, { card, quantity: 1 }];
+    });
+  }, []);
+
+  const handleRemoveFromMaybeboard = useCallback((cardId: number) => {
+    setMaybeboardEntries((prev) =>
+      prev
+        .map((e) => (e.card.id === cardId ? { ...e, quantity: e.quantity - 1 } : e))
+        .filter((e) => e.quantity > 0),
+    );
+  }, []);
+
+  const handlePromoteFromMaybeboard = useCallback(
+    (card: CardDTO) => {
+      const maxAllowed = getEffectiveMaxCopies(card, format);
+      if (maxAllowed === 0) {
+        showToast("error", `"${card.name}" está prohibida en ${getFormatLabel(format)}.`);
+        return;
+      }
+      const currentInDeck = deckQuantities.get(card.id) ?? 0;
+      if (currentInDeck >= maxAllowed) {
+        showToast("error", `Ya tienes el máximo permitido (${maxAllowed}) de "${card.name}".`);
+        return;
+      }
+      handleAddCard(card);
+      handleRemoveFromMaybeboard(card.id);
     },
-    [format, showToast],
+    [deckQuantities, format, handleAddCard, handleRemoveFromMaybeboard, showToast],
   );
 
-  const handleApplyAutocomplete = useCallback(
-    (additions: AutocompleteAddition[]) => {
-      setDeckEntries((prev) => {
-        const nextMap = new Map<number, DeckCardEntry>();
-        for (const entry of prev) {
-          nextMap.set(entry.card.id, { ...entry });
-        }
-        for (const item of additions) {
-          const maxAllowed = getEffectiveMaxCopies(item.card, format);
-          if (maxAllowed === 0) continue;
-          const existing = nextMap.get(item.card.id);
-          const nextQty = Math.min(maxAllowed, (existing?.quantity ?? 0) + item.quantity);
-          if (nextQty > 0) {
-            nextMap.set(item.card.id, { card: item.card, quantity: nextQty });
-          }
-        }
-        return [...nextMap.values()];
-      });
-      const totalAdded = additions.reduce((s, a) => s + a.quantity, 0);
-      showToast("ok", `Se agregaron ${totalAdded} cartas sugeridas al mazo.`);
+  const handleRestoreSnapshot = useCallback(
+    (cards: DeckCardEntry[], restoredFormat: DeckFormatMode, label: string) => {
+      setDeckEntries(cards);
+      setFormat(restoredFormat);
+      showToast("ok", `Versión "${label}" cargada en el editor (recuerda Guardar si deseas aplicarla).`);
     },
-    [format, showToast],
+    [showToast],
   );
 
   const handleRemoveCardAll = useCallback((cardId: number) => {
@@ -390,6 +431,7 @@ export function App() {
             : "racial-edicion",
         );
         setDeckEntries(detail.cards);
+        setMaybeboardEntries(detail.maybeboard ?? []);
         setValidation(detail.validation);
         setStats(detail.stats);
         return true;
@@ -406,6 +448,7 @@ export function App() {
     setDeckName("Nuevo Mazo Primer Bloque");
     setDeckDescription("");
     setDeckEntries([]);
+    setMaybeboardEntries([]);
   }, []);
 
   const handleSelectCardVariant = useCallback(
@@ -495,6 +538,11 @@ export function App() {
           quantity: e.quantity,
           variantId: e.variantId ?? null,
         })),
+        maybeboard: maybeboardEntries.map((e) => ({
+          cardId: e.card.id,
+          quantity: e.quantity,
+          variantId: e.variantId ?? null,
+        })),
       };
       const saved = activeDeckId
         ? await mylApi.updateDeck(activeDeckId, payload)
@@ -503,6 +551,7 @@ export function App() {
       setDeckName(saved.name);
       setDeckDescription(saved.description);
       setDeckEntries(saved.cards);
+      setMaybeboardEntries(saved.maybeboard ?? []);
       setValidation(saved.validation);
       setStats(saved.stats);
       const updatedList = await mylApi.listDecks();
@@ -513,7 +562,7 @@ export function App() {
     } finally {
       setSavingDeck(false);
     }
-  }, [activeDeckId, deckDescription, deckEntries, deckName, format, showToast]);
+  }, [activeDeckId, deckDescription, deckEntries, deckName, format, maybeboardEntries, showToast]);
 
   const handleDeleteDeck = useCallback(async () => {
     if (!activeDeckId) return;
@@ -607,6 +656,9 @@ export function App() {
     setCostFilter("");
     setDamageFilter("");
     setSubtypeFilter("");
+    setRoleFilter("");
+    setKeywordFilter("");
+    setSortFilter("default");
     setHideBanned(false);
     setOnlyReworks(false);
     setPage(1);
@@ -692,6 +744,7 @@ export function App() {
           collapsed={navCollapsed}
           savedDecksCount={savedDecks.length}
           totalCatalogCards={totalCatalogCards}
+          inventoryCopiesCount={inventorySummary.totalOwnedCopies}
           activeDeckName={deckName}
           activeDeckCardCount={activeDeckCardCount}
           activeDeckFormat={format}
@@ -715,7 +768,9 @@ export function App() {
               activeDeckName={deckName}
               activeDeckFormat={format}
               activeDeckEntries={deckEntries}
+              maybeboardEntries={maybeboardEntries}
               deckQuantities={deckQuantities}
+              inventoryQuantities={inventoryQuantities}
               validation={validation}
               stats={stats}
               meta={meta}
@@ -728,8 +783,13 @@ export function App() {
               onDeckFormatChange={setFormat}
               onAddCard={handleAddCard}
               onRemoveCard={handleRemoveCard}
+              onAddToMaybeboard={handleAddToMaybeboard}
+              onRemoveFromMaybeboard={handleRemoveFromMaybeboard}
+              onPromoteFromMaybeboard={handlePromoteFromMaybeboard}
               onSaveActiveDeck={() => void handleSaveDeck()}
               onAnalyzeActiveDeck={() => setAnalyzerOpen(true)}
+              onOpenSnapshots={() => setSnapshotsModalOpen(true)}
+              onOpenMissingCards={() => setMissingModalOpen(true)}
               onOpenImport={() => setIoModalMode("import")}
               onInspectCard={setInspectedCard}
               onExportDeck={(name, cardsToExport) =>
@@ -738,6 +798,28 @@ export function App() {
               onDuplicateDeck={handleDuplicateDeck}
               onDeleteDeck={handleDeleteSavedDeckById}
             />
+          ) : activeNavTab === "inventory" ? (
+            <Suspense
+              fallback={
+                <div className="p-6">
+                  <div className="h-64 animate-pulse rounded-lg border border-[#23232A] bg-[#121215]" />
+                </div>
+              }
+            >
+              <InventoryView
+                items={inventoryItems}
+                summary={inventorySummary}
+                loading={loadingInventory}
+                error={inventoryError}
+                meta={meta}
+                onRetry={() => void loadInventory()}
+                onUpsertItem={handleUpsertInventoryItem}
+                onDeleteItem={handleDeleteInventoryItem}
+                onInspectCard={setInspectedCard}
+                onAddToDeck={handleAddCard}
+                onNotify={showToast}
+              />
+            </Suspense>
           ) : (
             <main className="mx-auto grid max-w-[1520px] grid-cols-1 gap-5 px-4 py-5 xl:grid-cols-[1fr_380px]">
               <section className="space-y-4">
@@ -792,6 +874,9 @@ export function App() {
               cost: costFilter,
               damage: damageFilter,
               subtype: subtypeFilter,
+              role: roleFilter,
+              keyword: keywordFilter,
+              sort: sortFilter,
               onlyReworks,
               hideBanned,
             }}
@@ -803,6 +888,9 @@ export function App() {
               if (patch.cost !== undefined) setCostFilter(patch.cost);
               if (patch.damage !== undefined) setDamageFilter(patch.damage);
               if (patch.subtype !== undefined) setSubtypeFilter(patch.subtype);
+              if (patch.role !== undefined) setRoleFilter(patch.role);
+              if (patch.keyword !== undefined) setKeywordFilter(patch.keyword);
+              if (patch.sort !== undefined) setSortFilter(patch.sort);
               if (patch.onlyReworks !== undefined) setOnlyReworks(patch.onlyReworks);
               if (patch.hideBanned !== undefined) setHideBanned(patch.hideBanned);
               if (patch.q === undefined) setPage(1);
@@ -889,24 +977,50 @@ export function App() {
         </div>
       </div>
 
-      <DeckAnalyzerModal
-        open={analyzerOpen}
-        suppressEscape={inspectedCard !== null || comboExplorerCard !== null}
-        deckName={deckName}
-        format={format}
-        entries={deckEntries}
-        deckQuantities={deckQuantities}
-        onClose={() => setAnalyzerOpen(false)}
-        onAddCard={handleAddCard}
-        onInspectCard={setInspectedCard}
-        onApplySwap={handleApplySwap}
-        onApplyAutocomplete={handleApplyAutocomplete}
-      />
+      <Suspense fallback={null}>
+        {analyzerOpen && (
+          <DeckAnalyzerModal
+            open={analyzerOpen}
+            suppressEscape={inspectedCard !== null || comboExplorerCard !== null}
+            deckName={deckName}
+            format={format}
+            entries={deckEntries}
+            deckQuantities={deckQuantities}
+            onClose={() => setAnalyzerOpen(false)}
+            onAddCard={handleAddCard}
+            onInspectCard={setInspectedCard}
+          />
+        )}
+
+        {missingModalOpen && (
+          <DeckMissingModal
+            open={missingModalOpen}
+            deckName={deckName}
+            entries={deckEntries}
+            onClose={() => setMissingModalOpen(false)}
+            onInspectCard={setInspectedCard}
+            onNotify={showToast}
+          />
+        )}
+
+        {snapshotsModalOpen && (
+          <DeckSnapshotsModal
+            isOpen={snapshotsModalOpen}
+            deckId={activeDeckId}
+            deckName={deckName}
+            deckFormat={format}
+            currentEntries={deckEntries}
+            onClose={() => setSnapshotsModalOpen(false)}
+            onRestoreCards={handleRestoreSnapshot}
+          />
+        )}
+      </Suspense>
 
       <CardModal
         card={inspectedCard}
         format={format}
         quantityInDeck={inspectedCard ? (deckQuantities.get(inspectedCard.id) ?? 0) : 0}
+        inventoryQty={inspectedCard ? (inventoryQuantities.get(inspectedCard.id) ?? 0) : 0}
         activeVariantId={
           inspectedCard
             ? (deckEntries.find((e) => e.card.id === inspectedCard.id)?.variantId ?? null)
@@ -917,6 +1031,7 @@ export function App() {
         onClose={() => setInspectedCard(null)}
         onAdd={handleAddCard}
         onRemove={handleRemoveCard}
+        onAdjustInventory={(c, d) => void handleAdjustInventoryQuick(c, d)}
         onSelectVariant={handleSelectCardVariant}
         onSaveFeedback={(c, verdict, note) => void handleSaveCardFeedback(c, verdict, note)}
         onClearFeedback={(c) => void handleClearCardFeedback(c)}
@@ -926,16 +1041,20 @@ export function App() {
         }}
       />
 
-      <CardComboExplorerModal
-        card={comboExplorerCard}
-        suppressEscape={inspectedCard !== null}
-        format={format}
-        deckQuantities={deckQuantities}
-        onClose={() => setComboExplorerCard(null)}
-        onSelectCard={setComboExplorerCard}
-        onInspectCard={setInspectedCard}
-        onAddCard={handleAddCard}
-      />
+      <Suspense fallback={null}>
+        {comboExplorerCard && (
+          <CardComboExplorerModal
+            card={comboExplorerCard}
+            suppressEscape={inspectedCard !== null}
+            format={format}
+            deckQuantities={deckQuantities}
+            onClose={() => setComboExplorerCard(null)}
+            onSelectCard={setComboExplorerCard}
+            onInspectCard={setInspectedCard}
+            onAddCard={handleAddCard}
+          />
+        )}
+      </Suspense>
 
       <DeckImportExportModal
         mode={ioModalMode}

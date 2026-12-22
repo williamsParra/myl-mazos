@@ -5,6 +5,7 @@ import {
   UNLIMITED_MAX_COPIES,
   normalizeCardName,
 } from "./cardClassifier.js";
+import { computeCardPowerScore } from "./cardPowerScore.js";
 import { resolveCardSemanticsWithCache } from "./cardSemanticsCache.js";
 import { FUNCTIONAL_ROLE_META, SEMANTICS_SCHEMA_VERSION } from "./cardSemanticsParser.js";
 import type {
@@ -29,6 +30,32 @@ import type {
   SynergySignal,
   TargetScope,
 } from "../types/domain.js";
+
+export function getEffectivePowerScore(card: CardDTO, sem?: CardSemantics): number {
+  if (typeof card.powerScore === "number" && Number.isFinite(card.powerScore)) {
+    return card.powerScore;
+  }
+  const resolvedSem = sem ?? ensureCardSemantics(card);
+  return computeCardPowerScore({
+    typeSlug: card.typeSlug,
+    cost: card.cost,
+    damage: card.damage,
+    ability: card.ability,
+    isUnique: card.isUnique,
+    isBasicGold: card.isBasicGold,
+    isRework: card.isRework,
+    isOroInicial: card.isOroInicial,
+    banStatus: card.banStatus,
+    semantics: resolvedSem,
+  });
+}
+
+function getPowerQualityMultiplier(powerScore: number): number {
+  if (powerScore >= 75) return 1.12;
+  if (powerScore >= 55) return 1.0;
+  if (powerScore >= 35) return 0.86;
+  return 0.58;
+}
 
 export function ensureCardSemantics(card: CardDTO): CardSemantics {
   if (
@@ -945,6 +972,62 @@ export function evaluateCardPair(
   }
 
   // =========================================================================
+  // ETIQUETAS DIRIGIDAS v9 (comboEnables -> comboPayoffs)
+  // Descubre cadenas de valor no cubiertas por las reglas literales anteriores
+  // =========================================================================
+  registerBestDirection((enabler, enablerSem, payoff, payoffSem) => {
+    const enables = new Set(enablerSem.comboEnables ?? []);
+    const payoffs = new Set(payoffSem.comboPayoffs ?? []);
+    if (enables.size === 0 || payoffs.size === 0) return null;
+    if (enabler.typeSlug === "aliado" && payoff.typeSlug === "aliado" && enabler.raceSlug !== payoff.raceSlug) {
+      return null;
+    }
+
+    if (enables.has("graveyard_fill") && payoffs.has("graveyard_fill") && payoffSem.comboEnables?.includes("graveyard_play")) {
+      return {
+        points: 27,
+        category: "Motor de Cementerio",
+        signals: ["graveyard_fuel", "graveyard_payoff"],
+        explanation: `${enabler.name} alimenta el Cementerio para habilitar el juego desde Cementerio de ${payoff.name}.`,
+      };
+    }
+
+    if (enables.has("card_draw_engine") && payoffs.has("card_draw_engine") && payoffSem.activationCosts.includes("discard_hand")) {
+      return {
+        points: 26,
+        category: "Soporte Especializado",
+        signals: ["card_draw_engine", "hand_discard_cost"],
+        explanation: `${enabler.name} repone tu Mano para sostener el coste de descarte de ${payoff.name}.`,
+      };
+    }
+
+    if (enables.has("totem_board") && payoffs.has("totem_board") && enabler.typeSlug === "totem") {
+      return {
+        points: 26,
+        category: "Soporte Especializado",
+        signals: ["totem_synergy"],
+        explanation: `${enabler.name} aporta presencia de Tótem en juego que activa o potencia a ${payoff.name}.`,
+      };
+    }
+
+    if (
+      (enables.has("unblockable_evasion") || enables.has("furia_extra_attack")) &&
+      payoffs.has("ally_attack_trigger") &&
+      enabler.typeSlug !== "aliado" &&
+      payoff.typeSlug === "aliado"
+    ) {
+      return {
+        points: 27,
+        category: "Combate y Evasión",
+        signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
+        explanation: `${enabler.name} habilita un ataque inmediato o imbloqueable para disparar la habilidad de combate de ${payoff.name}.`,
+      };
+    }
+
+    return null;
+  });
+
+  // =========================================================================
   // BUFF DE COMBATE / SOPORTE ESPECIALIZADO (Armas / Tótems)
   // =========================================================================
   registerBestDirection((buffCard, buffSem, allyCard, allySem) => {
@@ -1124,13 +1207,23 @@ export function exploreCombosForCard(
       }
     }
 
+    const candPower = getEffectivePowerScore(cand, candSem);
+    const hasSharedSubtype = getSharedSubtypes(sourceSem, candSem).length > 0;
+    // Filtrar ruido/challa evidente en recomendaciones del explorador (salvo vínculo directo de subtipo)
+    if (candPower < 30 && !hasSharedSubtype) continue;
+
     const evalRes = evaluateCardPair(sourceCard, sourceSem, cand, candSem);
     if (!evalRes) continue;
+
+    const adjustedScore = Math.min(
+      99,
+      Math.round(evalRes.score * getPowerQualityMultiplier(candPower)),
+    );
 
     matches.push({
       partner: cand,
       category: evalRes.category,
-      score: evalRes.score,
+      score: adjustedScore,
       explanation: evalRes.explanation,
       signals: evalRes.signals,
     });
@@ -1236,6 +1329,14 @@ export function recommendSynergisticCards(
       continue;
     }
 
+    const candPower = getEffectivePowerScore(candidate, candSem);
+    const matchesPrimarySubtype = primarySubtypes.some(
+      (st) => cardHasSubtype(candidate, st) || abilityMentionsWord(candidate.ability, st),
+    );
+    if (candPower < 32 && !matchesPrimarySubtype) {
+      continue;
+    }
+
     let score = 0;
     const matchedCards: Array<{ name: string; score: number; reason: string }> = [];
     const fillsRoles: FunctionalRole[] = [];
@@ -1306,6 +1407,8 @@ export function recommendSynergisticCards(
         `Actualmente llevas ${currentCopies}/${effectiveMax} copias; puedes reforzar consistencia.`,
       );
     }
+
+    score = Math.round(score * getPowerQualityMultiplier(candPower));
 
     if (score < 32 || reasons.length === 0) continue;
 

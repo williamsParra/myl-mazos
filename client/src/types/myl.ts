@@ -312,6 +312,7 @@ export interface CardDTO {
   printings: string[];
   maxCopies: number;
   imageUrl: string;
+  powerScore?: number;
   semantics?: CardSemantics;
 }
 
@@ -334,10 +335,108 @@ export interface CardVariantsResponse {
   variants: CardVariantDTO[];
 }
 
+export type PowerFactorCategory =
+  | "base"
+  | "cost"
+  | "stats"
+  | "ability"
+  | "meta"
+  | "penalty";
+
+export interface PowerBreakdownFactor {
+  key: string;
+  label: string;
+  detail: string;
+  delta: number;
+  category: PowerFactorCategory;
+}
+
+export type PowerTier = "S" | "A" | "B" | "C" | "D";
+
+export interface CardPowerBreakdown {
+  cardId: number;
+  editionSlug: string;
+  typeSlug: string;
+  raceSlug: string | null;
+  tier: PowerTier;
+  finalScore: number;
+  rawScore: number;
+  isNeutralBasicGold: boolean;
+  baseline: {
+    medianAllyEfficiency: number;
+    medianNonGoldCost: number;
+  };
+  ranking: {
+    position: number;
+    totalInBucket: number;
+    bucketScope: "edition_race" | "edition_type" | "edition";
+    percentile: number;
+    pLow: number;
+    pHigh: number;
+  } | null;
+  factors: PowerBreakdownFactor[];
+  guardrailsApplied: string[];
+}
+
 export interface DeckCardEntry {
   card: CardDTO;
   quantity: number;
   variantId?: number | null;
+}
+
+export type CardCondition = "NM" | "LP" | "MP" | "HP";
+
+export interface InventoryItemDTO {
+  cardId: number;
+  card: CardDTO;
+  ownedQty: number;
+  forSaleQty: number;
+  unitPriceClp: number | null;
+  condition: CardCondition;
+  note: string;
+  variantId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventorySummaryDTO {
+  distinctCards: number;
+  totalOwnedCopies: number;
+  distinctForSaleCards: number;
+  totalForSaleCopies: number;
+  totalForSaleValueClp: number;
+}
+
+export interface InventoryListResponse {
+  summary: InventorySummaryDTO;
+  items: InventoryItemDTO[];
+}
+
+export interface InventoryMutationResponse {
+  item: InventoryItemDTO | null;
+  summary: InventorySummaryDTO;
+}
+
+export interface DeckCoverageItemDTO {
+  card: CardDTO;
+  requiredQty: number;
+  ownedQty: number;
+  missingQty: number;
+}
+
+export interface DeckCoverageResult {
+  totalRequired: number;
+  totalOwned: number;
+  totalMissing: number;
+  coveragePct: number;
+  missingItems: DeckCoverageItemDTO[];
+  missingText: string;
+}
+
+export interface ForSaleExportResponse {
+  text: string;
+  totalForSaleCopies: number;
+  totalEstimatedClp: number;
 }
 
 export interface DeckSummaryDTO {
@@ -410,8 +509,35 @@ export interface DeckStatsResult {
   byEdition: CategoryBucket[];
 }
 
+export interface DeckSnapshotCardEntry {
+  cardId: number;
+  quantity: number;
+  variantId?: number | null;
+  cardName: string;
+  typeSlug: string;
+  cost: number | null;
+}
+
+export interface DeckSnapshotDTO {
+  id: string;
+  deckId: string;
+  label: string;
+  notes: string;
+  format: DeckFormatMode;
+  totalCards: number;
+  cards: DeckSnapshotCardEntry[];
+  createdAt: string;
+}
+
+export interface DeckSnapshotRestoreResponse {
+  snapshot: DeckSnapshotDTO;
+  cards: DeckCardEntry[];
+  missingCardIds: number[];
+}
+
 export interface DeckDetailDTO extends DeckSummaryDTO {
   cards: DeckCardEntry[];
+  maybeboard?: DeckCardEntry[];
   validation: DeckValidationResult;
   stats: DeckStatsResult;
 }

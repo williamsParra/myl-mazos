@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
 import {
+  areVisualHashesDuplicate,
   computeArtDHash,
   decideVisualDuplicatesForCard,
   hammingDistanceHex64,
+  isOfficialCardDimensions,
   type VariantForDedupe,
 } from "../src/services/artDedupeService.js";
 
@@ -101,4 +103,22 @@ test("decideVisualDuplicatesForCard fusiona duplicados visuales pero preserva Cl
 
   assert.deepEqual(keptIds, [1, 3, 4], "Debe conservar Clásica (1), Arte Shogun (3) y Rework (4)");
   assert.deepEqual(dupIds, [2], "Debe marcar solo la copia visualmente duplicada (2)");
+});
+
+test("areVisualHashesDuplicate preserva Full Art / Legendaria con mismo centro pero distinto marco", () => {
+  // Mismo arte central (Hamming=0) pero marco/carta completa distinta (Hamming > 6)
+  const normalCard = "0123456789abcdef:0000000000000000";
+  const fullArtLegendary = "0123456789abcdef:ffffffffffffffff";
+  const identicalReprint = "0123456789abcdee:0000000000000001";
+
+  assert.equal(areVisualHashesDuplicate(normalCard, fullArtLegendary, 4, 6), false);
+  assert.equal(areVisualHashesDuplicate(normalCard, identicalReprint, 4, 6), true);
+});
+
+test("isOfficialCardDimensions acepta cartas MyL reales y rechaza ilustraciones sueltas 3:4", () => {
+  assert.equal(isOfficialCardDimensions(709, 1016), true);
+  assert.equal(isOfficialCardDimensions(426, 610), true);
+  assert.equal(isOfficialCardDimensions(540, 754), true);
+  assert.equal(isOfficialCardDimensions(547, 730), false); // Morgana-shogun 3:4
+  assert.equal(isOfficialCardDimensions(0, 700), false);
 });

@@ -1,7 +1,7 @@
 /**
  * Tipos cliente del nuevo módulo de Analítica de Mazos (espejo de server/src/domain/analytics/types.ts).
  */
-import type { CardDTO, DeckFormatMode } from "./myl";
+import type { CardDTO, DeckFormatMode, SynergyCategory } from "./myl";
 
 export type DeckCardType = "aliado" | "talisman" | "arma" | "totem" | "oro";
 export type MulliganPolicy = "none" | "basic";
@@ -337,4 +337,60 @@ export interface DeckOptimizationResult {
   summary: string;
   swaps: SmartSwapSuggestion[];
   autocomplete: DeckAutocompletePlan | null;
+}
+
+export type DeckNodeTier = "core" | "support" | "flex" | "basic_gold";
+
+export interface DeckGraphRemovalImpact {
+  brokenSynergies: number;
+  orphanedCardIds: number[];
+  affectedEngines: number;
+}
+
+export interface DeckGraphNode {
+  card: CardDTO;
+  quantity: number;
+  tier: DeckNodeTier;
+  degree: number;
+  weightedDegree: number;
+  centralityScore: number;
+  engineRoles: string[];
+  clusterId: number | null;
+  removalImpact: DeckGraphRemovalImpact;
+}
+
+export interface DeckGraphEdge {
+  id: string;
+  sourceId: number;
+  targetId: number;
+  category: SynergyCategory;
+  score: number;
+  explanation: string;
+}
+
+export interface DeckGraphCluster {
+  id: number;
+  label: string;
+  nodeIds: number[];
+  totalEdges: number;
+}
+
+export interface DeckGraphSummary {
+  totalNodes: number;
+  activeNodes: number;
+  totalEdges: number;
+  coreCount: number;
+  supportCount: number;
+  flexCount: number;
+  basicGoldCount: number;
+  density: number;
+  mostCriticalCardId: number | null;
+}
+
+export interface DeckGraphResult {
+  format: DeckFormatMode;
+  nodes: DeckGraphNode[];
+  edges: DeckGraphEdge[];
+  clusters: DeckGraphCluster[];
+  summary: DeckGraphSummary;
 }

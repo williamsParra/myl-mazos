@@ -1,6 +1,8 @@
 import type {
   BanStatus,
   CardComboExplorerResponse,
+  CardCondition,
+  CardPowerBreakdown,
   CardVariantsResponse,
   CardsPageResponse,
   CatalogMetaResponse,
@@ -8,20 +10,29 @@ import type {
   ComboFeedbackKind,
   ComboFeedbackListResponse,
   ComboFeedbackVerdict,
+  DeckCoverageResult,
   DeckDeepAnalyzeResponse,
   DeckDetailDTO,
   DeckFormatMode,
+  DeckSnapshotDTO,
+  DeckSnapshotRestoreResponse,
   DeckStatsResult,
   DeckSummaryDTO,
   DeckValidationResult,
+  ForSaleExportResponse,
+  FunctionalRole,
   ImportTextResult,
+  InventoryListResponse,
+  InventoryMutationResponse,
+  InventorySummaryDTO,
+  KeywordTag,
   SyncReport,
 } from "../types/myl";
 import type {
   AnalyticsOptions,
   DeckAnalyticsReport,
   DeckComparisonReport,
-  DeckOptimizationResult,
+  DeckGraphResult,
 } from "../types/analytics";
 
 export interface CardQueryParams {
@@ -33,6 +44,9 @@ export interface CardQueryParams {
   cost?: string;
   damage?: string;
   subtype?: string;
+  role?: FunctionalRole;
+  keyword?: KeywordTag;
+  sort?: "default" | "power_desc" | "power_asc" | "cost_asc" | "name_asc";
   banStatus?: BanStatus;
   hideBanned?: boolean;
   onlyReworks?: boolean;
@@ -45,6 +59,7 @@ export interface SaveDeckPayload {
   description: string;
   format: DeckFormatMode;
   cards: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
+  maybeboard?: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
 }
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -89,6 +104,9 @@ export const mylApi = {
     if (params.cost !== undefined && params.cost !== "") search.set("cost", params.cost);
     if (params.damage !== undefined && params.damage !== "") search.set("damage", params.damage);
     if (params.subtype) search.set("subtype", params.subtype);
+    if (params.role) search.set("role", params.role);
+    if (params.keyword) search.set("keyword", params.keyword);
+    if (params.sort && params.sort !== "default") search.set("sort", params.sort);
     if (params.banStatus) search.set("banStatus", params.banStatus);
     if (params.hideBanned) search.set("hideBanned", "true");
     if (params.onlyReworks) search.set("onlyReworks", "true");
@@ -112,6 +130,13 @@ export const mylApi = {
   getCardVariants(cardId: number, signal?: AbortSignal): Promise<CardVariantsResponse> {
     return apiFetch<CardVariantsResponse>(
       `/api/cards/${encodeURIComponent(String(cardId))}/variants`,
+      { signal },
+    );
+  },
+
+  getCardPowerBreakdown(cardId: number, signal?: AbortSignal): Promise<CardPowerBreakdown> {
+    return apiFetch<CardPowerBreakdown>(
+      `/api/cards/${encodeURIComponent(String(cardId))}/power-breakdown`,
       { signal },
     );
   },
@@ -149,6 +174,42 @@ export const mylApi = {
     return apiFetch<void>(`/api/decks/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
+  },
+
+  listDeckSnapshots(deckId: string): Promise<DeckSnapshotDTO[]> {
+    return apiFetch<DeckSnapshotDTO[]>(`/api/decks/${encodeURIComponent(deckId)}/snapshots`);
+  },
+
+  createDeckSnapshot(
+    deckId: string,
+    payload: {
+      label: string;
+      notes?: string;
+      format?: DeckFormatMode;
+      cards?: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
+    },
+  ): Promise<DeckSnapshotDTO> {
+    return apiFetch<DeckSnapshotDTO>(`/api/decks/${encodeURIComponent(deckId)}/snapshots`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  restoreDeckSnapshot(
+    deckId: string,
+    snapshotId: string,
+  ): Promise<DeckSnapshotRestoreResponse> {
+    return apiFetch<DeckSnapshotRestoreResponse>(
+      `/api/decks/${encodeURIComponent(deckId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
+      { method: "POST" },
+    );
+  },
+
+  deleteDeckSnapshot(deckId: string, snapshotId: string): Promise<void> {
+    return apiFetch<void>(
+      `/api/decks/${encodeURIComponent(deckId)}/snapshots/${encodeURIComponent(snapshotId)}`,
+      { method: "DELETE" },
+    );
   },
 
   analyzeDeck(
@@ -209,15 +270,14 @@ export const mylApi = {
     });
   },
 
-  optimizeDeck(
+  getDeckGraph(
     payload: {
       format: DeckFormatMode;
       cards: Array<{ cardId: number; quantity: number }>;
-      maxSwaps?: number;
     },
     signal?: AbortSignal,
-  ): Promise<DeckOptimizationResult> {
-    return apiFetch<DeckOptimizationResult>("/api/decks/optimize", {
+  ): Promise<DeckGraphResult> {
+    return apiFetch<DeckGraphResult>("/api/decks/graph", {
       method: "POST",
       body: JSON.stringify(payload),
       signal,
@@ -268,6 +328,49 @@ export const mylApi = {
   deleteComboFeedback(feedbackKey: string): Promise<void> {
     return apiFetch<void>(`/api/combo-feedback/${encodeURIComponent(feedbackKey)}`, {
       method: "DELETE",
+    });
+  },
+
+  listInventory(signal?: AbortSignal): Promise<InventoryListResponse> {
+    return apiFetch<InventoryListResponse>("/api/inventory", { signal });
+  },
+
+  upsertInventoryItem(
+    cardId: number,
+    payload: {
+      ownedQty: number;
+      forSaleQty: number;
+      unitPriceClp: number | null;
+      condition: CardCondition;
+      note: string;
+      variantId: number | null;
+    },
+  ): Promise<InventoryMutationResponse> {
+    return apiFetch<InventoryMutationResponse>(`/api/inventory/${encodeURIComponent(String(cardId))}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteInventoryItem(cardId: number): Promise<{ summary: InventorySummaryDTO }> {
+    return apiFetch<{ summary: InventorySummaryDTO }>(
+      `/api/inventory/${encodeURIComponent(String(cardId))}`,
+      { method: "DELETE" },
+    );
+  },
+
+  exportInventoryForSale(): Promise<ForSaleExportResponse> {
+    return apiFetch<ForSaleExportResponse>("/api/inventory/export-sale");
+  },
+
+  getDeckInventoryCoverage(
+    cards: Array<{ cardId: number; quantity: number }>,
+    signal?: AbortSignal,
+  ): Promise<DeckCoverageResult> {
+    return apiFetch<DeckCoverageResult>("/api/inventory/deck-coverage", {
+      method: "POST",
+      body: JSON.stringify({ cards }),
+      signal,
     });
   },
 };

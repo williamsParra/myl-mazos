@@ -254,6 +254,22 @@ export interface AtomicAbility {
   sideEffects: AtomicSideEffect[];
 }
 
+export type ComboTag =
+  | "ally_enter_etb"
+  | "ally_leave_value"
+  | "ally_attack_trigger"
+  | "graveyard_fill"
+  | "graveyard_play"
+  | "gold_acceleration"
+  | "cost_reduction"
+  | "weapon_equip"
+  | "totem_board"
+  | "hand_discard"
+  | "card_draw_engine"
+  | "bounce_own_ally"
+  | "furia_extra_attack"
+  | "unblockable_evasion";
+
 export interface CardSemantics {
   schemaVersion?: number;
   source?: "llm" | "deterministic";
@@ -264,6 +280,9 @@ export interface CardSemantics {
   zones: ZoneTag[];
   produces: SynergySignal[];
   consumes: SynergySignal[];
+  comboEnables?: ComboTag[];
+  comboPayoffs?: ComboTag[];
+  utilityTier?: 1 | 2 | 3 | 4 | 5;
   referencedSubtypes: string[];
   restrictions?: DeckRestrictions;
   rampSpecs?: RampEffectSpec[];
@@ -310,6 +329,7 @@ export interface CardDTO {
   printings: string[];
   maxCopies: number;
   imageUrl: string;
+  powerScore?: number;
   semantics?: CardSemantics;
 }
 
@@ -343,8 +363,47 @@ export interface DeckSummaryDTO {
   updatedAt: string;
 }
 
+export interface DeckSnapshotCardEntry {
+  cardId: number;
+  quantity: number;
+  variantId?: number | null;
+  cardName: string;
+  typeSlug: string;
+  cost: number | null;
+}
+
+export interface DeckSnapshotDTO {
+  id: string;
+  deckId: string;
+  label: string;
+  notes: string;
+  format: DeckFormatMode;
+  totalCards: number;
+  cards: DeckSnapshotCardEntry[];
+  createdAt: string;
+}
+
+export interface DeckSnapshotDiffEntry {
+  cardId: number;
+  cardName: string;
+  typeSlug: string;
+  cost: number | null;
+  beforeQty: number;
+  afterQty: number;
+  delta: number;
+}
+
+export interface DeckSnapshotDiffResult {
+  added: DeckSnapshotDiffEntry[];
+  removed: DeckSnapshotDiffEntry[];
+  changed: DeckSnapshotDiffEntry[];
+  unchangedCount: number;
+  totalDelta: number;
+}
+
 export interface DeckDetailDTO extends DeckSummaryDTO {
   cards: DeckCardEntry[];
+  maybeboard: DeckCardEntry[];
   validation: DeckValidationResult;
   stats: DeckStatsResult;
 }
@@ -634,4 +693,43 @@ export interface DeckDeepAnalyzeResponse {
   validation: DeckValidationResult;
   stats: DeckStatsResult;
   analysis: DeckDeepAnalysisResult;
+}
+
+export type CardCondition = "NM" | "LP" | "MP" | "HP";
+
+export interface InventoryItemDTO {
+  cardId: number;
+  card: CardDTO;
+  ownedQty: number;
+  forSaleQty: number;
+  unitPriceClp: number | null;
+  condition: CardCondition;
+  note: string;
+  variantId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventorySummaryDTO {
+  distinctCards: number;
+  totalOwnedCopies: number;
+  distinctForSaleCards: number;
+  totalForSaleCopies: number;
+  totalForSaleValueClp: number;
+}
+
+export interface DeckCoverageItemDTO {
+  card: CardDTO;
+  requiredQty: number;
+  ownedQty: number;
+  missingQty: number;
+}
+
+export interface DeckCoverageResult {
+  totalRequired: number;
+  totalOwned: number;
+  totalMissing: number;
+  coveragePct: number;
+  missingItems: DeckCoverageItemDTO[];
+  missingText: string;
 }

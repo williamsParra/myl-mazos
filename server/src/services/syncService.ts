@@ -7,7 +7,6 @@ import { env } from "../config/env.js";
 import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
 import { KITS_BATALLA_AND_JO_2026_CARDS } from "../data/kitsBatallaAndJo2026.js";
 import { MISSING_ABILITIES_2025_2026 } from "../data/missingAbilities2025_2026.js";
-import { pool } from "../db/pool.js";
 import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
 import {
   classifyPrimerBloqueCard,
@@ -17,7 +16,6 @@ import {
   KEYWORD_MERCENARIO_FLAG,
   normalizeCardName,
   parseNullableInt,
-  PRIMER_BLOQUE_DECK_SIZE,
   UNIQUE_MAX_COPIES,
   UNLIMITED_MAX_COPIES,
 } from "../domain/cardClassifier.js";
@@ -28,6 +26,31 @@ import {
   type OfficialBanlistSnapshot,
 } from "./banlistService.js";
 import { loadBlogAltArts } from "./blogAltArtService.js";
+import { persistSyncedCatalogToDb } from "./syncPersistence.js";
+import {
+  buildCanonicalVariantKey,
+  detectPrimerBloqueSubtypes,
+  detectVariantIsRework,
+  isPlaceholderAbility,
+  mergeSubtypes,
+  upsertCanonicalVariant,
+  type CanonicalCardRecord,
+  type CanonicalVariantGameplay,
+  type CanonicalVariantInput,
+  type CanonicalVariantOwner,
+  type CanonicalVariantRecord,
+} from "./syncVariantUtils.js";
+
+export {
+  buildCanonicalVariantKey,
+  detectPrimerBloqueSubtypes,
+  detectVariantIsRework,
+  upsertCanonicalVariant,
+  type CanonicalVariantGameplay,
+  type CanonicalVariantInput,
+  type CanonicalVariantOwner,
+  type CanonicalVariantRecord,
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -330,65 +353,6 @@ type ReikoCard = z.infer<typeof reikoCardSchema>;
 type RawLpbCard = z.infer<typeof rawLpbCardSchema>;
 type RawElMetaCard = z.infer<typeof rawElMetaCardSchema>;
 
-export interface CanonicalVariantGameplay {
-  cost: number | null;
-  damage: number | null;
-  ability: string;
-}
-
-export interface CanonicalVariantInput extends CanonicalVariantGameplay {
-  imageUrl: string;
-  source: string;
-  printingLabel: string;
-  isRework?: boolean;
-}
-
-export interface CanonicalVariantRecord extends CanonicalVariantGameplay {
-  variantKey: string;
-  imageUrl: string;
-  source: string;
-  printingLabel: string;
-  isRework: boolean;
-  isDefault: boolean;
-}
-
-export interface CanonicalVariantOwner {
-  banlistKey: string;
-  variants: CanonicalVariantRecord[];
-}
-
-interface CanonicalCardRecord extends CanonicalVariantOwner {
-  id: number;
-  edid: string;
-  slug: string;
-  name: string;
-  normalizedName: string;
-  banlistKey: string;
-  editionSlug: PrimerBloqueEditionSlug;
-  typeSlug: "aliado" | "talisman" | "arma" | "totem" | "oro";
-  raceSlug: PrimerBloqueRaceSlug;
-  raritySlug: string;
-  cost: number | null;
-  damage: number | null;
-  ability: string;
-  flavour: string;
-  keywordsMask: number;
-  isUnique: boolean;
-  isBasicGold: boolean;
-  isRework: boolean;
-  isOroInicial: boolean;
-  specialMaxCopies?: number;
-  banStatus: BanStatus;
-  banLimit: number | null;
-  maxCopies: number;
-  subtypes: string;
-  sourceTag: string;
-  printings: string[];
-  imageUrl: string;
-  rawJson: Record<string, unknown>;
-  semantics?: ReturnType<typeof resolveCardSemanticsWithCache>;
-}
-
 export interface EditionSyncSummary {
   slug: string;
   editionId: number;
@@ -423,60 +387,6 @@ function slugify(input: string): string {
   return normalizeCardName(input)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-}
-
-export function buildCanonicalVariantKey(cardKey: string, imageUrl: string): string {
-  const imageHash = crypto.createHash("sha256").update(imageUrl.trim()).digest("hex");
-  return `canonical:${normalizeBanlistKey(cardKey)}:${imageHash}`;
-}
-
-export function detectVariantIsRework(
-  classic: CanonicalVariantGameplay | null | undefined,
-  candidate: CanonicalVariantGameplay & { isRework?: boolean },
-): boolean {
-  if (candidate.isRework !== undefined) return candidate.isRework;
-  if (!classic) return false;
-  return (
-    classic.cost !== candidate.cost ||
-    classic.damage !== candidate.damage ||
-    (!isPlaceholderAbility(classic.ability) &&
-      !isPlaceholderAbility(candidate.ability) &&
-      cleanText(classic.ability) !== cleanText(candidate.ability))
-  );
-}
-
-export function upsertCanonicalVariant(
-  card: CanonicalVariantOwner,
-  input: CanonicalVariantInput,
-): CanonicalVariantRecord {
-  const imageUrl = input.imageUrl.trim();
-  const existing = card.variants.find((variant) => variant.imageUrl === imageUrl);
-  const classic = card.variants.find((variant) => !variant.isRework) ?? card.variants[0];
-  const isRework = detectVariantIsRework(classic, input);
-
-  if (existing) {
-    existing.source = input.source;
-    existing.printingLabel = input.printingLabel;
-    existing.cost = input.cost;
-    existing.damage = input.damage;
-    existing.ability = cleanText(input.ability);
-    existing.isRework = existing.isRework || isRework;
-    return existing;
-  }
-
-  const variant: CanonicalVariantRecord = {
-    variantKey: buildCanonicalVariantKey(card.banlistKey, imageUrl),
-    source: input.source,
-    printingLabel: input.printingLabel,
-    imageUrl,
-    isRework,
-    cost: input.cost,
-    damage: input.damage,
-    ability: cleanText(input.ability),
-    isDefault: false,
-  };
-  card.variants.push(variant);
-  return variant;
 }
 
 function sanitizeElMetaStr(val: unknown): string {
@@ -522,50 +432,6 @@ function mapRaceSlug(raw: string | null | undefined): PrimerBloqueRaceSlug | nul
   if (norm === "faraon") return "faraon";
   if (norm === "sacerdote") return "sacerdote";
   return null;
-}
-
-export function detectPrimerBloqueSubtypes(name: string, ability: string): string {
-  const normName = normalizeCardName(name);
-  const normAb = normalizeCardName(ability);
-  const found: string[] = [];
-
-  if (/\bdraco\b/.test(normName) || /\baliados?\s+draco\b/.test(normAb)) {
-    found.push("Draco");
-  }
-  if (/^sir\b/.test(normName) || /\baliados?\s+sir\b/.test(normAb)) {
-    found.push("Sir");
-  }
-  if (/\bgoblin\b/.test(normName) || /\bgoblin\b/.test(normAb)) {
-    found.push("Goblin");
-  }
-  if (/\bamazonas?\b/.test(normName) || /\bamazonas?\b/.test(normAb)) {
-    found.push("Amazona");
-  }
-  if (/\bmusas?\b/.test(normName) || /\bmusas?\b/.test(normAb)) {
-    found.push("Musa");
-  }
-  if (/\bminotauros?\b/.test(normName) || /\bminotauros?\b/.test(normAb)) {
-    found.push("Minotauro");
-  }
-
-  return found.join(",");
-}
-
-function mergeSubtypes(existing: string, incoming: string): string {
-  const set = new Set<string>();
-  for (const raw of `${existing},${incoming}`.split(",")) {
-    const clean = raw.trim();
-    if (clean) set.add(clean);
-  }
-  return [...set].join(",");
-}
-
-function isPlaceholderAbility(ability: string): boolean {
-  const clean = cleanText(ability);
-  if (!clean) return true;
-  if (/recordar\s+errata/i.test(clean)) return true;
-  if (/^(pendiente|sin texto|todo|nan)$/i.test(clean)) return true;
-  return false;
 }
 
 function buildElMetaImageUrl(ruta: string): string {
@@ -1476,311 +1342,20 @@ async function runSyncPrimerBloqueCatalog(options?: {
   // =========================================================================
   // CAPA 7: Persistencia atómica en PostgreSQL + remapeo seguro de deck_cards
   // =========================================================================
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
-    const oldCardsRes = await client.query<{ id: number; name: string; edid: string }>(
-      "SELECT id, name, edid FROM cards",
-    );
-    const canonicalByBanKey = new Map<string, number>();
-    const canonicalByEdid = new Map<string, number>();
-    for (const c of canonicalMap.values()) {
-      canonicalByBanKey.set(c.banlistKey, c.id);
-      canonicalByEdid.set(c.edid, c.id);
-    }
-
-    const remapPairs: Array<{ oldId: number; newId: number }> = [];
-    for (const oldRow of oldCardsRes.rows) {
-      const targetId =
-        canonicalByBanKey.get(normalizeBanlistKey(oldRow.name)) ??
-        canonicalByEdid.get(oldRow.edid);
-      if (targetId !== undefined && targetId !== oldRow.id) {
-        remapPairs.push({ oldId: oldRow.id, newId: targetId });
-      }
-    }
-
-    for (const t of CANONICAL_TYPES) {
-      await client.query(
-        `UPDATE card_types SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
-        [t.slug, t.id],
-      );
-      await client.query(
-        `INSERT INTO card_types (id, slug, name) VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
-        [t.id, t.slug, t.name],
-      );
-    }
-    for (const r of CANONICAL_RACES) {
-      await client.query(
-        `UPDATE races SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
-        [r.slug, r.id],
-      );
-      await client.query(
-        `INSERT INTO races (id, slug, name) VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
-        [r.id, r.slug, r.name],
-      );
-    }
-    for (const rar of CANONICAL_RARITIES) {
-      await client.query(
-        `UPDATE rarities SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
-        [rar.slug, rar.id],
-      );
-      await client.query(
-        `INSERT INTO rarities (id, slug, name) VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, name = EXCLUDED.name`,
-        [rar.id, rar.slug, rar.name],
-      );
-    }
-
-    for (const ed of CANONICAL_EDITIONS) {
-      await client.query(
-        `UPDATE editions SET slug = slug || '_legacy_' || id WHERE slug = $1 AND id != $2`,
-        [ed.slug, ed.id],
-      );
-      await client.query(
-        `INSERT INTO editions (id, slug, title, image_url, release_date, synced_at)
-         VALUES ($1, $2, $3, $4, $5, NOW())
-         ON CONFLICT (id) DO UPDATE SET
-           slug = EXCLUDED.slug,
-           title = EXCLUDED.title,
-           image_url = EXCLUDED.image_url,
-           release_date = EXCLUDED.release_date,
-           synced_at = NOW()`,
-        [ed.id, ed.slug, ed.title, ed.imageUrl, ed.releaseDate],
-      );
-    }
-
-    const canonicalIds: number[] = [];
-    const countsByEdition = new Map<string, number>();
-
-    for (const card of canonicalMap.values()) {
-      const editionId = EDITION_BY_SLUG.get(card.editionSlug)!;
-      const typeId = TYPE_BY_SLUG.get(card.typeSlug)!;
-      const raceId = RACE_BY_SLUG.get(card.raceSlug)!;
-      const rarityId = RARITY_BY_SLUG.get(card.raritySlug) ?? 4;
-
-      canonicalIds.push(card.id);
-      countsByEdition.set(card.editionSlug, (countsByEdition.get(card.editionSlug) ?? 0) + 1);
-
-      await client.query(
-        `UPDATE cards SET edid = edid || '_old_' || id WHERE edition_id = $1 AND edid = $2 AND id != $3`,
-        [editionId, card.edid, card.id],
-      );
-
-      await client.query(
-        `INSERT INTO cards (
-           id, edid, slug, name, normalized_name,
-           edition_id, type_id, race_id, rarity_id,
-           cost, damage, ability, flavour,
-           keywords_mask, is_unique, is_basic_gold, is_rework, is_oro_inicial,
-           ban_status, ban_limit, subtypes, source_tag, printings,
-           max_copies, image_url, raw_json, semantics, updated_at
-         )
-         VALUES (
-           $1, $2, $3, $4, $5,
-           $6, $7, $8, $9,
-           $10, $11, $12, $13,
-           $14, $15, $16, $17, $18,
-           $19, $20, $21, $22, $23::jsonb,
-           $24, $25, $26::jsonb, $27::jsonb, NOW()
-         )
-         ON CONFLICT (id) DO UPDATE SET
-           edid = EXCLUDED.edid,
-           slug = EXCLUDED.slug,
-           name = EXCLUDED.name,
-           normalized_name = EXCLUDED.normalized_name,
-           edition_id = EXCLUDED.edition_id,
-           type_id = EXCLUDED.type_id,
-           race_id = EXCLUDED.race_id,
-           rarity_id = EXCLUDED.rarity_id,
-           cost = EXCLUDED.cost,
-           damage = EXCLUDED.damage,
-           ability = EXCLUDED.ability,
-           flavour = EXCLUDED.flavour,
-           keywords_mask = EXCLUDED.keywords_mask,
-           is_unique = EXCLUDED.is_unique,
-           is_basic_gold = EXCLUDED.is_basic_gold,
-           is_rework = EXCLUDED.is_rework,
-           is_oro_inicial = EXCLUDED.is_oro_inicial,
-           ban_status = EXCLUDED.ban_status,
-           ban_limit = EXCLUDED.ban_limit,
-           subtypes = EXCLUDED.subtypes,
-           source_tag = EXCLUDED.source_tag,
-           printings = EXCLUDED.printings,
-           max_copies = EXCLUDED.max_copies,
-           image_url = EXCLUDED.image_url,
-           raw_json = EXCLUDED.raw_json,
-           semantics = EXCLUDED.semantics,
-           updated_at = NOW()`,
-        [
-          card.id,
-          card.edid,
-          card.slug,
-          card.name,
-          card.normalizedName,
-          editionId,
-          typeId,
-          raceId,
-          rarityId,
-          card.cost,
-          card.damage,
-          card.ability,
-          card.flavour,
-          card.keywordsMask,
-          card.isUnique,
-          card.isBasicGold,
-          card.isRework,
-          card.isOroInicial,
-          card.banStatus,
-          card.banLimit,
-          card.subtypes,
-          card.sourceTag,
-          JSON.stringify(card.printings),
-          card.maxCopies,
-          card.imageUrl,
-          JSON.stringify(card.rawJson),
-          JSON.stringify(card.semantics ?? {}),
-        ],
-      );
-
-      await client.query("UPDATE card_variants SET is_default = FALSE WHERE card_id = $1", [card.id]);
-      for (const variant of card.variants) {
-        await client.query(
-          `INSERT INTO card_variants (
-             card_id, variant_key, source, printing_label, image_url,
-             is_rework, cost, damage, ability, is_default, updated_at
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
-           ON CONFLICT (variant_key) DO UPDATE SET
-             card_id = EXCLUDED.card_id,
-             source = EXCLUDED.source,
-             printing_label = EXCLUDED.printing_label,
-             image_url = EXCLUDED.image_url,
-             is_rework = EXCLUDED.is_rework,
-             cost = EXCLUDED.cost,
-             damage = EXCLUDED.damage,
-             ability = EXCLUDED.ability,
-             is_default = EXCLUDED.is_default,
-             updated_at = NOW()`,
-          [
-            card.id,
-            variant.variantKey,
-            variant.source,
-            variant.printingLabel,
-            variant.imageUrl,
-            variant.isRework,
-            variant.cost,
-            variant.damage,
-            variant.ability,
-            variant.isDefault,
-          ],
-        );
-      }
-    }
-
-    if (remapPairs.length > 0) {
-      const oldIds = remapPairs.map((p) => p.oldId);
-      const newIds = remapPairs.map((p) => p.newId);
-      // Extraer y borrar las entradas viejas atómicamente antes de reinsertarlas bajo new_id
-      // (evita duplicación si un oldId coincide con un canonicalId y clampa al max_copies vigente)
-      await client.query(
-        `WITH mapping AS (
-           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
-         ),
-         deleted AS (
-           DELETE FROM deck_cards dc
-           USING mapping m
-           WHERE dc.card_id = m.old_id
-           RETURNING dc.deck_id, m.new_id AS card_id, dc.quantity, dc.variant_id
-         ),
-         remapped AS (
-           SELECT d.deck_id, d.card_id, SUM(d.quantity)::int AS qty, MAX(d.variant_id) AS variant_id
-           FROM deleted d
-           GROUP BY d.deck_id, d.card_id
-         )
-         INSERT INTO deck_cards (deck_id, card_id, quantity, variant_id)
-         SELECT r.deck_id, r.card_id, LEAST($3::int, GREATEST(1, r.qty)), r.variant_id
-         FROM remapped r
-         ON CONFLICT (deck_id, card_id)
-         DO UPDATE SET
-           quantity = LEAST($3::int, deck_cards.quantity + EXCLUDED.quantity),
-           variant_id = COALESCE(deck_cards.variant_id, EXCLUDED.variant_id)`,
-        [oldIds, newIds, PRIMER_BLOQUE_DECK_SIZE],
-      );
-    }
-
-    await client.query(`DELETE FROM deck_cards WHERE NOT (card_id = ANY($1::int[]))`, [canonicalIds]);
-    await client.query(`DELETE FROM cards WHERE NOT (id = ANY($1::int[]))`, [canonicalIds]);
-
-    const keepEditionIds = CANONICAL_EDITIONS.map((e) => e.id);
-    await client.query(`DELETE FROM editions WHERE NOT (id = ANY($1::int[]))`, [keepEditionIds]);
-
-    await client.query("DELETE FROM banlist_rules");
-    for (const rule of banlist.rules) {
-      await client.query(
-        `INSERT INTO banlist_rules (normalized_name, card_name, edition_scope, ban_status, max_copies, source_url, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-        [
-          rule.normalizedName,
-          rule.cardName,
-          rule.editionScope,
-          rule.banStatus,
-          rule.maxCopies,
-          rule.sourceUrl,
-        ],
-      );
-    }
-
-    const banlistMeta = {
-      updatedAt: banlist.modifiedAt,
-      sourceUrl: banlist.sourceUrl,
-      source: banlist.source,
-      bannedCount: banlist.rules.filter((r) => r.banStatus === "banned").length,
-      limited1Count: banlist.rules.filter((r) => r.banStatus === "limited-1").length,
-      limited2Count: banlist.rules.filter((r) => r.banStatus === "limited-2").length,
-    };
-
-    await client.query(
-      `INSERT INTO sync_metadata (key, value, updated_at)
-       VALUES ('banlist_meta', $1::jsonb, NOW())
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-      [JSON.stringify(banlistMeta)],
-    );
-
-    await client.query("COMMIT");
-
-    const editionsSummary: EditionSyncSummary[] = CANONICAL_EDITIONS.map((ed) => ({
-      slug: ed.slug,
-      editionId: ed.id,
-      title: ed.title,
-      cardsSynced: countsByEdition.get(ed.slug) ?? 0,
-      skippedCards: skippedByEdition.get(ed.slug) ?? 0,
-      source: reikoRes.source,
-    }));
-
-    return {
-      editions: editionsSummary,
-      totalCardsSynced: canonicalIds.length,
-      banlist: {
-        updatedAt: banlist.modifiedAt,
-        sourceUrl: banlist.sourceUrl,
-        source: banlist.source,
-        rulesCount: banlist.rules.length,
-      },
-      syncedAt: new Date().toISOString(),
-    };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // preservar error original
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  return persistSyncedCatalogToDb({
+    canonicalMap,
+    banlist,
+    canonicalTypes: CANONICAL_TYPES,
+    canonicalRaces: CANONICAL_RACES,
+    canonicalRarities: CANONICAL_RARITIES,
+    canonicalEditions: CANONICAL_EDITIONS,
+    editionBySlug: EDITION_BY_SLUG,
+    typeBySlug: TYPE_BY_SLUG,
+    raceBySlug: RACE_BY_SLUG,
+    rarityBySlug: RARITY_BY_SLUG,
+    skippedByEdition,
+    primarySource: reikoRes.source,
+  });
 }
 
 export async function syncPrimerBloqueCatalog(options?: {

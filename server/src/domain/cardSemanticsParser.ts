@@ -4,6 +4,7 @@ import type {
   ActivationCostType,
   CardSemantics,
   CardTypeScope,
+  ComboTag,
   DeckRestrictions,
   FunctionalRole,
   KeywordTag,
@@ -17,7 +18,7 @@ import type {
   ZoneTag,
 } from "../types/domain.js";
 
-export const SEMANTICS_SCHEMA_VERSION = 8;
+export const SEMANTICS_SCHEMA_VERSION = 9;
 
 export interface SemanticCardInput {
   name: string;
@@ -1332,6 +1333,72 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
   const keywordsList = [...keywords];
   const abilities = parseAtomicAbilities(card);
 
+  // Etiquetas dirigidas v9 (Enables -> Payoffs) inferidas deterministamente
+  const comboEnables = new Set<ComboTag>();
+  const comboPayoffs = new Set<ComboTag>();
+
+  if (card.typeSlug === "aliado" && triggers.has("on_enter")) {
+    comboPayoffs.add("ally_enter_etb");
+    comboEnables.add("ally_enter_etb");
+  }
+  if (leaveTriggerEvents.length > 0) {
+    comboPayoffs.add("ally_leave_value");
+  }
+  if (sacrificeOutlets.length > 0) {
+    comboEnables.add("ally_leave_value");
+  }
+  if (triggers.has("on_attack") || triggers.has("on_block_or_damage")) {
+    comboPayoffs.add("ally_attack_trigger");
+  }
+  if (roles.has("self_mill_discard") || activationCosts.has("discard_hand") || activationCosts.has("self_mill")) {
+    comboEnables.add("graveyard_fill");
+    comboEnables.add("hand_discard");
+  }
+  if (
+    roles.has("graveyard_recursion") ||
+    keywords.has("exhumar_cementerio") ||
+    triggers.has("from_graveyard")
+  ) {
+    comboPayoffs.add("graveyard_fill");
+    comboEnables.add("graveyard_play");
+  }
+  if (roles.has("gold_ramp") || rampSpecs.some((r) => r.kind === "generate_gold" || r.kind === "put_gold_in_play")) {
+    comboEnables.add("gold_acceleration");
+  }
+  if (rampSpecs.some((r) => r.kind === "reduce_cost" || r.kind === "play_free")) {
+    comboEnables.add("cost_reduction");
+  }
+  if (card.typeSlug === "aliado" && (card.cost ?? 0) >= 4) {
+    comboPayoffs.add("gold_acceleration");
+    comboPayoffs.add("cost_reduction");
+  }
+  if (card.typeSlug === "arma") {
+    comboEnables.add("weapon_equip");
+  } else if (/\barma(?:s)?\b/.test(norm)) {
+    comboPayoffs.add("weapon_equip");
+  }
+  if (card.typeSlug === "totem") {
+    comboEnables.add("totem_board");
+  } else if (/\btotem(?:s)?\b/.test(norm)) {
+    comboPayoffs.add("totem_board");
+  }
+  if (roles.has("draw")) {
+    comboEnables.add("card_draw_engine");
+  }
+  if (activationCosts.has("discard_hand")) {
+    comboPayoffs.add("card_draw_engine");
+  }
+  if (recursionSpecs.some((r) => r.kind === "bounce_own")) {
+    comboEnables.add("bounce_own_ally");
+    comboEnables.add("ally_enter_etb");
+  }
+  if (keywords.has("furia") || roles.has("haste_aggro")) {
+    comboEnables.add("furia_extra_attack");
+  }
+  if (grantsUnblockable || keywords.has("imbloqueable")) {
+    comboEnables.add("unblockable_evasion");
+  }
+
   return {
     schemaVersion: SEMANTICS_SCHEMA_VERSION,
     source: "deterministic",
@@ -1342,6 +1409,8 @@ export function parseCardSemantics(card: SemanticCardInput): CardSemantics {
     zones: [...zones],
     produces: [...produces],
     consumes: [...consumes],
+    comboEnables: [...comboEnables],
+    comboPayoffs: [...comboPayoffs],
     referencedSubtypes: [...referencedSubtypes],
     restrictions,
     rampSpecs,

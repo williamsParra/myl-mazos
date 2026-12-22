@@ -5,6 +5,7 @@ import {
   Flame,
   GitCompare,
   Images,
+  Info,
   MessageSquare,
   Minus,
   Plus,
@@ -24,18 +25,23 @@ import {
   type ComboFeedbackVerdict,
   type DeckFormatMode,
 } from "../types/myl";
+import { normalizeTextForSearch } from "../utils/format";
+import { getPowerTierInfo } from "../utils/powerTier";
+import { CardPowerBreakdownModal } from "./CardPowerBreakdownModal";
 import { ComboFeedbackControls } from "./ComboFeedbackControls";
 
 interface CardModalProps {
   card: CardDTO | null;
   format: DeckFormatMode;
   quantityInDeck: number;
+  inventoryQty?: number;
   activeVariantId?: number | null;
   feedback?: ComboFeedbackItem;
   feedbackBusy?: boolean;
   onClose: () => void;
   onAdd: (card: CardDTO) => void;
   onRemove: (cardId: number) => void;
+  onAdjustInventory?: (card: CardDTO, delta: number) => void;
   onSelectVariant?: (cardId: number, variant: CardVariantDTO) => void;
   onExploreCombos?: (card: CardDTO) => void;
   onSaveFeedback?: (card: CardDTO, verdict: ComboFeedbackVerdict, note?: string) => void;
@@ -57,31 +63,25 @@ function formatPrintingLabel(raw: string): string {
     .join(" ");
 }
 
-function normalizeForDiff(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 export function CardModal({
   card,
   format,
   quantityInDeck,
+  inventoryQty = 0,
   activeVariantId = null,
   feedback,
   feedbackBusy = false,
   onClose,
   onAdd,
   onRemove,
+  onAdjustInventory,
   onSelectVariant,
   onExploreCombos,
   onSaveFeedback,
   onClearFeedback,
 }: CardModalProps) {
   const [variants, setVariants] = useState<CardVariantDTO[]>([]);
+  const [powerModalOpen, setPowerModalOpen] = useState(false);
   const [loadingVariants, setLoadingVariants] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
 
@@ -147,7 +147,7 @@ export function CardModal({
   const variantHasTextDiff = Boolean(
     selectedVariant &&
       ((selectedVariant.ability.trim().length > 0 &&
-        normalizeForDiff(selectedVariant.ability) !== normalizeForDiff(card.ability)) ||
+        normalizeTextForSearch(selectedVariant.ability) !== normalizeTextForSearch(card.ability)) ||
         (selectedVariant.cost !== null && selectedVariant.cost !== card.cost) ||
         (selectedVariant.damage !== null && selectedVariant.damage !== card.damage)),
   );
@@ -252,6 +252,33 @@ export function CardModal({
               </button>
             </div>
           </div>
+          {onAdjustInventory && (
+            <div className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+              <span className="text-xs text-slate-400">En inventario</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onAdjustInventory(card, -1)}
+                  disabled={inventoryQty === 0}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
+                  aria-label="Quitar 1 del inventario"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="min-w-[2ch] text-center font-mono text-xs font-semibold tabular-nums text-emerald-300">
+                  {inventoryQty}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onAdjustInventory(card, 1)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 transition hover:bg-emerald-500/25"
+                  aria-label="Agregar 1 al inventario"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {onExploreCombos && !card.isBasicGold && (
             <button
               type="button"
@@ -281,6 +308,21 @@ export function CardModal({
               <span className="rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-xs font-medium text-slate-200">
                 {card.typeName}
               </span>
+              {typeof card.powerScore === "number" && (() => {
+                const tierInfo = getPowerTierInfo(card.powerScore);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setPowerModalOpen(true)}
+                    title={`Tier ${tierInfo.tier} (${tierInfo.label}) — Ver desglose detallado de por qué tiene este puntaje en su edición`}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 ${tierInfo.badgeClass}`}
+                  >
+                    <span className="font-extrabold">Tier {tierInfo.tier}</span>
+                    <span>· {card.powerScore}/100</span>
+                    <Info className="h-3.5 w-3.5 opacity-80" />
+                  </button>
+                );
+              })()}
               {card.raceSlug !== "noraza" && (
                 <span className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-200">
                   {card.raceName}
@@ -496,6 +538,13 @@ export function CardModal({
           </div>
         </div>
       </div>
+
+      {powerModalOpen && (
+        <CardPowerBreakdownModal
+          card={card}
+          onClose={() => setPowerModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

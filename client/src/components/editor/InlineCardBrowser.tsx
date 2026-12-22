@@ -1,8 +1,10 @@
 import {
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   GripVertical,
   Minus,
+  Package,
   Plus,
   RotateCcw,
   Trash2,
@@ -28,6 +30,7 @@ interface InlineCardBrowserProps {
   detectedRaceSlug: string | null;
   detectedEditionSlug: string | null;
   deckQuantities: Map<number, number>;
+  inventoryQuantities?: Map<number, number>;
   layout: "side" | "bottom";
   dragging: ActiveCardDrag | null;
   isRemoveDropOver: boolean;
@@ -40,6 +43,7 @@ interface InlineCardBrowserProps {
   onEndDrag: () => void;
   onAddCard: (card: CardDTO) => void;
   onRemoveCard: (cardId: number) => void;
+  onAddToMaybeboard?: (card: CardDTO) => void;
   onInspectCard: (card: CardDTO) => void;
 }
 
@@ -58,6 +62,7 @@ export function InlineCardBrowser({
   detectedRaceSlug,
   detectedEditionSlug,
   deckQuantities,
+  inventoryQuantities,
   layout,
   dragging,
   isRemoveDropOver,
@@ -66,11 +71,13 @@ export function InlineCardBrowser({
   onEndDrag,
   onAddCard,
   onRemoveCard,
+  onAddToMaybeboard,
   onInspectCard,
 }: InlineCardBrowserProps) {
   const [filters, setFilters] = useState<CardSearchFiltersState>(EMPTY_CARD_FILTERS);
   const [debouncedQ, setDebouncedQ] = useState("");
   const [onlyCompatible, setOnlyCompatible] = useState(false);
+  const [onlyInInventory, setOnlyInInventory] = useState(false);
   const [page, setPage] = useState(1);
 
   const [cards, setCards] = useState<CardDTO[]>([]);
@@ -127,6 +134,9 @@ export function InlineCardBrowser({
         cost: filters.cost || undefined,
         damage: filters.damage || undefined,
         subtype: filters.subtype || undefined,
+        role: filters.role || undefined,
+        keyword: filters.keyword || undefined,
+        sort: filters.sort && filters.sort !== "default" ? filters.sort : undefined,
         onlyReworks: filters.onlyReworks || undefined,
         hideBanned: filters.hideBanned && format !== "libre",
         page,
@@ -138,6 +148,9 @@ export function InlineCardBrowser({
         items = items.filter(
           (c) => c.typeSlug !== "aliado" || c.raceSlug === detectedRaceSlug,
         );
+      }
+      if (onlyInInventory && inventoryQuantities) {
+        items = items.filter((c) => (inventoryQuantities.get(c.id) ?? 0) > 0);
       }
 
       setCards(items);
@@ -156,12 +169,17 @@ export function InlineCardBrowser({
     filters.cost,
     filters.damage,
     filters.subtype,
+    filters.role,
+    filters.keyword,
+    filters.sort,
     filters.onlyReworks,
     filters.hideBanned,
     format,
     page,
     layout,
     onlyCompatible,
+    onlyInInventory,
+    inventoryQuantities,
     detectedRaceSlug,
   ]);
 
@@ -217,6 +235,25 @@ export function InlineCardBrowser({
             },
           }}
         />
+        {inventoryQuantities && inventoryQuantities.size > 0 && (
+          <div className="flex items-center justify-between border-t border-[#23232A] bg-[#0B0B0D]/60 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyInInventory((v) => !v);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                onlyInInventory
+                  ? "border-[#E5A93B] bg-[#E5A93B]/15 text-[#E5A93B]"
+                  : "border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+              }`}
+            >
+              <Package className="h-3 w-3" />
+              Solo en mi inventario ({inventoryQuantities.size})
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Grilla de resultados */}
@@ -270,6 +307,7 @@ export function InlineCardBrowser({
           >
             {cards.map((card) => {
               const qty = deckQuantities.get(card.id) ?? 0;
+              const invQty = inventoryQuantities?.get(card.id) ?? 0;
               const max = getEffectiveMax(card, format);
               const atMax = max === 0 || qty >= max;
               const isBanned = card.banStatus === "banned" && format !== "libre";
@@ -338,14 +376,28 @@ export function InlineCardBrowser({
                       <div className="truncate text-[11px] font-medium text-[#F4F4F6]">
                         {card.name}
                       </div>
-                      <div className="font-mono text-[10px] text-[#71717A]">
+                      <div className="font-mono text-[10px] tabular-nums text-[#71717A]">
                         {card.typeSlug === "oro"
                           ? "Oro"
                           : `C${card.cost ?? 0}${card.damage !== null ? ` · F${card.damage}` : ""}`}
+                        {invQty > 0 ? (
+                          <span className="ml-1 text-emerald-400">· Inv:{invQty}</span>
+                        ) : null}
                       </div>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {onAddToMaybeboard && (
+                        <button
+                          type="button"
+                          onClick={() => onAddToMaybeboard(card)}
+                          title="Enviar a Maybeboard / Pruebas"
+                          aria-label={`Enviar ${card.name} a Maybeboard`}
+                          className="flex h-6 w-6 items-center justify-center rounded border border-[#23232A] bg-[#19191E] text-[#8E8E98] transition-colors duration-150 hover:border-sky-400/60 hover:text-sky-300"
+                        >
+                          <BookmarkPlus className="h-3 w-3" />
+                        </button>
+                      )}
                       {qty > 0 && (
                         <button
                           type="button"

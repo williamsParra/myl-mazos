@@ -18,6 +18,12 @@ export function normalizeCardName(name: string): string {
     .trim();
 }
 
+export function makeCanonicalPairKey(cardAId: number, cardBId: number): string {
+  const minId = Math.min(cardAId, cardBId);
+  const maxId = Math.max(cardAId, cardBId);
+  return `${minId}:${maxId}`;
+}
+
 function capitalizeSegment(segment: string, isFirstWord: boolean): string {
   const lower = segment.toLowerCase();
   if (ROMAN_NUMERALS.has(lower)) {

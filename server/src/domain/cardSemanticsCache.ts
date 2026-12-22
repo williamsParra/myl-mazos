@@ -10,7 +10,7 @@ import {
   SEMANTICS_SCHEMA_VERSION,
   type SemanticCardInput,
 } from "./cardSemanticsParser.js";
-import type { CardSemantics, CardTypeScope, FunctionalRole } from "../types/domain.js";
+import type { CardSemantics, CardTypeScope, ComboTag, FunctionalRole } from "../types/domain.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +51,29 @@ const targetScopeSchema = z.object({
   requiredNameToken: z.string().nullable().optional().default(null),
 });
 
+const comboTagSchema = z.enum([
+  "ally_enter_etb",
+  "ally_leave_value",
+  "ally_attack_trigger",
+  "graveyard_fill",
+  "graveyard_play",
+  "gold_acceleration",
+  "cost_reduction",
+  "weapon_equip",
+  "totem_board",
+  "hand_discard",
+  "card_draw_engine",
+  "bounce_own_ally",
+  "furia_extra_attack",
+  "unblockable_evasion",
+]);
+
+const recursionSpecPatchSchema = z.object({
+  kind: z.enum(["reanimate", "tutor_to_hand", "play_from_deck", "bounce_own"]),
+  fromZone: z.enum(["cementerio", "mazo_castillo", "juego"]),
+  scope: targetScopeSchema,
+});
+
 export const llmCardPatchSchema = z.object({
   roles: z.array(functionalRoleSchema),
   requiredRaces: z.array(z.string()).default([]),
@@ -81,6 +104,10 @@ export const llmCardPatchSchema = z.object({
       }),
     )
     .default([]),
+  recursionSpecs: z.array(recursionSpecPatchSchema).default([]),
+  comboEnables: z.array(comboTagSchema).default([]),
+  comboPayoffs: z.array(comboTagSchema).default([]),
+  utilityTier: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
   grantsUnblockable: z.boolean().default(false),
   selfExileCost: z.boolean().default(false),
   hasPositiveLeaveTrigger: z.boolean().default(false),
@@ -240,8 +267,25 @@ function mergeLlmPatchIntoSemantics(
   const leaveTriggerEvents = base.leaveTriggerEvents ?? [];
   const hasRealLeaveTrigger = leaveTriggerEvents.length > 0;
 
-  // Especificaciones de recursión/tutor con TargetScope literal (coste min/max, raza, requiredNameToken como "fiesta")
-  const recursionSpecs = base.recursionSpecs ?? [];
+  // Especificaciones de recursión/tutor con TargetScope literal + las extraídas por el LLM v9
+  const baseRecursion = base.recursionSpecs ?? [];
+  const llmRecursion = (patch.recursionSpecs ?? []).map((rs) => ({
+    ...rs,
+    scope: {
+      ...rs.scope,
+      cardTypes: rs.scope.cardTypes.length > 0 ? rs.scope.cardTypes : (["any"] as CardTypeScope[]),
+      races: normalizeRaceList(rs.scope.races),
+      requiredNameToken: base.restrictions?.requiredNameToken ?? rs.scope.requiredNameToken ?? null,
+    },
+  }));
+  const recursionSpecs = baseRecursion.length > 0 ? baseRecursion : llmRecursion;
+
+  const comboEnables = [
+    ...new Set<ComboTag>([...(base.comboEnables ?? []), ...(patch.comboEnables ?? [])]),
+  ];
+  const comboPayoffs = [
+    ...new Set<ComboTag>([...(base.comboPayoffs ?? []), ...(patch.comboPayoffs ?? [])]),
+  ];
 
   const roles = new Set<FunctionalRole>(patch.roles);
   // Sanitizar falsos self_mill_discard generados por el LLM sobre cartas de mill oponente
@@ -389,6 +433,9 @@ function mergeLlmPatchIntoSemantics(
     roles: rolesList,
     produces: [...produces],
     consumes: [...consumes],
+    comboEnables,
+    comboPayoffs,
+    utilityTier: patch.utilityTier,
     restrictions,
     rampSpecs,
     sacrificeOutlets,

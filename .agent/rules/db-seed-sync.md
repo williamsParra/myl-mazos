@@ -11,6 +11,9 @@ Siempre que se realicen cambios en la base de datos del catálogo (migraciones S
 2. **Nunca incluir mazos personales ni feedback privado**: el dump debe excluir siempre los datos de las tablas personales del usuario:
    - `--exclude-table-data=public.decks`
    - `--exclude-table-data=public.deck_cards`
+   - `--exclude-table-data=public.deck_snapshots`
+   - `--exclude-table-data=public.deck_maybeboard_cards`
    - `--exclude-table-data=public.combo_feedback`
+   - `--exclude-table-data=public.inventory_items`
 
 3. **Verificar antes del commit**: confirmar que el archivo comprimido no contiene mazos personales y que el esquema de tablas vacías (`decks`, `deck_cards`, `combo_feedback`) sí está incluido.

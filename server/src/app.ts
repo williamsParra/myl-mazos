@@ -7,6 +7,7 @@ import { pool } from "./db/pool.js";
 import { catalogRouter } from "./routes/catalogRoutes.js";
 import { deckRouter } from "./routes/deckRoutes.js";
 import { feedbackRouter } from "./routes/feedbackRoutes.js";
+import { inventoryRouter } from "./routes/inventoryRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,6 +46,7 @@ export function createApp() {
   app.use("/api", catalogRouter);
   app.use("/api", deckRouter);
   app.use("/api", feedbackRouter);
+  app.use("/api", inventoryRouter);
 
   app.use((_req, res) => {
     res.status(404).json({ error: "Ruta no encontrada" });

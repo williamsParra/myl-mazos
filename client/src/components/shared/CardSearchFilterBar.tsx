@@ -1,6 +1,8 @@
 import { Search, X } from "lucide-react";
 import { useMemo } from "react";
-import type { CatalogMetaResponse } from "../../types/myl";
+import type { CatalogMetaResponse, FunctionalRole, KeywordTag } from "../../types/myl";
+
+export type CardSortOption = "default" | "power_desc" | "power_asc" | "cost_asc" | "name_asc";
 
 export interface CardSearchFiltersState {
   q: string;
@@ -10,6 +12,9 @@ export interface CardSearchFiltersState {
   cost: string;
   damage: string;
   subtype: string;
+  role: FunctionalRole | "";
+  keyword: KeywordTag | "";
+  sort?: CardSortOption;
   onlyReworks: boolean;
   hideBanned: boolean;
 }
@@ -22,9 +27,43 @@ export const EMPTY_CARD_FILTERS: CardSearchFiltersState = {
   cost: "",
   damage: "",
   subtype: "",
+  role: "",
+  keyword: "",
+  sort: "default",
   onlyReworks: false,
   hideBanned: true,
 };
+
+const ROLE_OPTIONS: Array<{ value: FunctionalRole; label: string }> = [
+  { value: "destroy", label: "Destrucción" },
+  { value: "exile", label: "Destierro" },
+  { value: "bounce_shuffle", label: "Barajar / Subir" },
+  { value: "negate_cancel", label: "Anulación" },
+  { value: "draw", label: "Robo de cartas" },
+  { value: "tutor", label: "Buscador / Tutor" },
+  { value: "gold_ramp", label: "Ramp / Generación de Oro" },
+  { value: "graveyard_recursion", label: "Recursión Cementerio" },
+  { value: "recycle_deck", label: "Reciclaje al Mazo" },
+  { value: "buff", label: "Bonificador (Buff)" },
+  { value: "debuff", label: "Reductor (Debuff)" },
+  { value: "protection", label: "Protección" },
+  { value: "mill_opponent", label: "Daño directo / Mill" },
+  { value: "sacrifice_outlet", label: "Sacrificio" },
+  { value: "leave_trigger", label: "Trigger al salir" },
+  { value: "haste_aggro", label: "Aggro / Furia" },
+  { value: "evasion_unblockable", label: "Evasión / Imbloqueable" },
+];
+
+const KEYWORD_OPTIONS: Array<{ value: KeywordTag; label: string }> = [
+  { value: "imbloqueable", label: "Imbloqueable" },
+  { value: "furia", label: "Furia" },
+  { value: "indestructible", label: "Indestructible" },
+  { value: "indesterrable", label: "Indesterrable" },
+  { value: "inafectable", label: "Inafectable" },
+  { value: "unico", label: "Único" },
+  { value: "oro_inicial", label: "Oro Inicial" },
+  { value: "exhumar_cementerio", label: "Juega desde Cementerio" },
+];
 
 interface CardSearchFilterBarProps {
   meta: CatalogMetaResponse | null;
@@ -84,6 +123,9 @@ export function CardSearchFilterBar({
     filters.cost !== "" ||
     filters.damage !== "" ||
     filters.subtype !== "" ||
+    filters.role !== "" ||
+    filters.keyword !== "" ||
+    (filters.sort ?? "default") !== "default" ||
     filters.onlyReworks ||
     Boolean(compatibleToggle?.active);
 
@@ -135,12 +177,12 @@ export function CardSearchFilterBar({
         )}
       </div>
 
-      {/* Fila 2: Selects homologados (Edición, Tipo, Raza, Coste, Fuerza) */}
+      {/* Fila 2: Selects homologados (Edición, Tipo, Raza, Coste, Fuerza, Rol, Keyword) */}
       <div
         className={`grid gap-1.5 ${
           compact
             ? "grid-cols-2 sm:grid-cols-3"
-            : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+            : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-7"
         }`}
       >
         <select
@@ -213,6 +255,51 @@ export function CardSearchFilterBar({
               Fuerza {v}
             </option>
           ))}
+        </select>
+
+        <select
+          value={filters.role}
+          onChange={(e) => onChange({ role: e.target.value as FunctionalRole | "" })}
+          aria-label="Filtrar por rol funcional"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+        >
+          <option value="">Rol: todos</option>
+          {ROLE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.keyword}
+          onChange={(e) => onChange({ keyword: e.target.value as KeywordTag | "" })}
+          aria-label="Filtrar por keyword"
+          className="h-8 rounded-md border border-[#23232A] bg-[#0B0B0D] px-2 text-xs text-[#F4F4F6] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
+        >
+          <option value="">Keyword: todas</option>
+          {KEYWORD_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filters.sort ?? "default"}
+          onChange={(e) => onChange({ sort: e.target.value as CardSortOption })}
+          aria-label="Ordenar cartas"
+          className={`h-8 rounded-md border bg-[#0B0B0D] px-2 text-xs font-medium transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none ${
+            (filters.sort ?? "default") !== "default"
+              ? "border-[#E5A93B]/70 text-[#E5A93B]"
+              : "border-[#23232A] text-[#F4F4F6]"
+          }`}
+        >
+          <option value="default">Orden: por defecto</option>
+          <option value="power_desc">Orden: Mayor poder ↓</option>
+          <option value="power_asc">Orden: Menor poder ↑</option>
+          <option value="cost_asc">Orden: Menor coste ↑</option>
+          <option value="name_asc">Orden: Nombre A–Z</option>
         </select>
       </div>
 

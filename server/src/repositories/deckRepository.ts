@@ -10,6 +10,7 @@ export interface StoredDeckRecord {
   createdAt: string;
   updatedAt: string;
   cards: DeckCardEntry[];
+  maybeboard: DeckCardEntry[];
 }
 
 export async function listDecks(): Promise<DeckSummaryDTO[]> {
@@ -68,21 +69,42 @@ export async function getDeckById(deckId: string): Promise<StoredDeckRecord | nu
   const deck = deckRes.rows[0];
   if (!deck) return null;
 
-  const itemsRes = await pool.query<{
-    card_id: number;
-    quantity: number;
-    variant_id: number | null;
-  }>(
-    `SELECT card_id, quantity, variant_id FROM deck_cards WHERE deck_id = $1 ORDER BY card_id ASC`,
-    [deckId],
-  );
+  const [itemsRes, maybeRes] = await Promise.all([
+    pool.query<{
+      card_id: number;
+      quantity: number;
+      variant_id: number | null;
+    }>(
+      `SELECT card_id, quantity, variant_id FROM deck_cards WHERE deck_id = $1 ORDER BY card_id ASC`,
+      [deckId],
+    ),
+    pool.query<{
+      card_id: number;
+      quantity: number;
+      variant_id: number | null;
+    }>(
+      `SELECT card_id, quantity, variant_id FROM deck_maybeboard_cards WHERE deck_id = $1 ORDER BY added_at ASC, card_id ASC`,
+      [deckId],
+    ),
+  ]);
 
-  const cardMap = await getCardsByIds(itemsRes.rows.map((r) => r.card_id));
+  const allCardIds = [
+    ...itemsRes.rows.map((r) => r.card_id),
+    ...maybeRes.rows.map((r) => r.card_id),
+  ];
+  const cardMap = await getCardsByIds(allCardIds);
   const cards: DeckCardEntry[] = [];
   for (const item of itemsRes.rows) {
     const card = cardMap.get(item.card_id);
     if (card) {
       cards.push({ card, quantity: item.quantity, variantId: item.variant_id });
+    }
+  }
+  const maybeboard: DeckCardEntry[] = [];
+  for (const item of maybeRes.rows) {
+    const card = cardMap.get(item.card_id);
+    if (card) {
+      maybeboard.push({ card, quantity: item.quantity, variantId: item.variant_id });
     }
   }
 
@@ -94,6 +116,7 @@ export async function getDeckById(deckId: string): Promise<StoredDeckRecord | nu
     createdAt: deck.created_at.toISOString(),
     updatedAt: deck.updated_at.toISOString(),
     cards,
+    maybeboard,
   };
 }
 
@@ -103,6 +126,7 @@ export async function saveDeck(input: {
   description: string;
   format?: string;
   cards: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
+  maybeboard?: Array<{ cardId: number; quantity: number; variantId?: number | null }>;
 }): Promise<StoredDeckRecord | null> {
   const format = input.format ?? "racial-edicion";
   const client = await pool.connect();
@@ -156,6 +180,32 @@ export async function saveDeck(input: {
          FROM unnest($2::int[], $3::int[], $4::int[]) AS u(card_id, quantity, variant_id)`,
         [deckId, cardIds, quantities, variantIds],
       );
+    }
+
+    if (input.maybeboard !== undefined) {
+      await client.query("DELETE FROM deck_maybeboard_cards WHERE deck_id = $1", [deckId]);
+      const mergedMaybe = new Map<number, { quantity: number; variantId: number | null }>();
+      for (const item of input.maybeboard) {
+        if (item.quantity <= 0) continue;
+        const previous = mergedMaybe.get(item.cardId);
+        mergedMaybe.set(item.cardId, {
+          quantity: (previous?.quantity ?? 0) + item.quantity,
+          variantId:
+            item.variantId === undefined ? (previous?.variantId ?? null) : item.variantId,
+        });
+      }
+      const sortedMaybe = [...mergedMaybe.entries()].sort((a, b) => a[0] - b[0]);
+      if (sortedMaybe.length > 0) {
+        const cardIds = sortedMaybe.map(([id]) => id);
+        const quantities = sortedMaybe.map(([, item]) => item.quantity);
+        const variantIds = sortedMaybe.map(([, item]) => item.variantId);
+        await client.query(
+          `INSERT INTO deck_maybeboard_cards (deck_id, card_id, quantity, variant_id)
+           SELECT $1::uuid, u.card_id, u.quantity, u.variant_id
+           FROM unnest($2::int[], $3::int[], $4::int[]) AS u(card_id, quantity, variant_id)`,
+          [deckId, cardIds, quantities, variantIds],
+        );
+      }
     }
 
     await client.query("COMMIT");

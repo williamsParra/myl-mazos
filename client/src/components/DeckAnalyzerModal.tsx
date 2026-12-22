@@ -2,30 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   Coins,
-  Dice5,
   GitCompare,
   Hand,
   Layers,
   Loader2,
+  Network,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 import { mylApi } from "../api/mylApi";
 import {
   DEFAULT_ANALYTICS_OPTIONS,
   type AnalyticsOptions,
-  type AutocompleteAddition,
   type DeckAnalyticsReport,
-  type SmartSwapSuggestion,
 } from "../types/analytics";
 import type { CardDTO, DeckCardEntry, DeckFormatMode } from "../types/myl";
 import { AnalyticsOverviewTab } from "./analytics/AnalyticsOverviewTab";
 import { CompareWhatIfTab } from "./analytics/CompareWhatIfTab";
 import { CompositionInteractionTab } from "./analytics/CompositionInteractionTab";
+import { DeckGraphTab } from "./analytics/DeckGraphTab";
 import { EconomyCurveTab } from "./analytics/EconomyCurveTab";
-import { OptimizerTab } from "./analytics/OptimizerTab";
-import { SimulationTab } from "./analytics/SimulationTab";
 import { TestHandTab } from "./analytics/TestHandTab";
 
 interface DeckAnalyzerModalProps {
@@ -38,25 +34,21 @@ interface DeckAnalyzerModalProps {
   onClose: () => void;
   onAddCard: (card: CardDTO) => void;
   onInspectCard: (card: CardDTO) => void;
-  onApplySwap?: (swap: SmartSwapSuggestion) => void;
-  onApplyAutocomplete?: (additions: AutocompleteAddition[]) => void;
 }
 
 type DashboardTab =
   | "overview"
-  | "optimizer"
+  | "graph"
   | "composition"
   | "economy"
-  | "simulation"
   | "test-hand"
   | "compare";
 
 const TABS: Array<{ id: DashboardTab; label: string; icon: typeof BarChart3 }> = [
   { id: "overview", label: "Balance & Resumen", icon: ShieldCheck },
-  { id: "optimizer", label: "Optimizador", icon: Sparkles },
+  { id: "graph", label: "Grafo Core", icon: Network },
   { id: "composition", label: "Composición & Interacción", icon: Layers },
   { id: "economy", label: "Economía & Curva", icon: Coins },
-  { id: "simulation", label: "Simulador Goldfish", icon: Dice5 },
   { id: "test-hand", label: "Mano de Prueba", icon: Hand },
   { id: "compare", label: "Comparar / What-If", icon: GitCompare },
 ];
@@ -68,12 +60,11 @@ export function DeckAnalyzerModal({
   format,
   entries,
   onClose,
+  onAddCard,
   onInspectCard,
-  onApplySwap,
-  onApplyAutocomplete,
 }: DeckAnalyzerModalProps) {
   const [tab, setTab] = useState<DashboardTab>("overview");
-  const [options, setOptions] = useState<AnalyticsOptions>(DEFAULT_ANALYTICS_OPTIONS);
+  const options: AnalyticsOptions = DEFAULT_ANALYTICS_OPTIONS;
   const [report, setReport] = useState<DeckAnalyticsReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +124,7 @@ export function DeckAnalyzerModal({
           format,
           cards: cardsPayload,
           options,
-          includeSimulation: true,
+          includeSimulation: false,
         },
         controller.signal,
       )
@@ -158,10 +149,6 @@ export function DeckAnalyzerModal({
     if (card) onInspectCard(card);
   };
 
-  const handleUpdateOptions = (patch: Partial<AnalyticsOptions>) => {
-    setOptions((prev) => ({ ...prev, ...patch }));
-  };
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4"
@@ -169,7 +156,11 @@ export function DeckAnalyzerModal({
       aria-modal="true"
       aria-label="Analizador Táctico y Dashboard Matemático"
     >
-      <div className="flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-[#23232A] bg-[#0B0B0D] shadow-2xl">
+      <div
+        className={`flex h-[94vh] w-full flex-col overflow-hidden rounded-lg border border-[#23232A] bg-[#0B0B0D] shadow-2xl transition-[max-width] duration-200 ${
+          tab === "graph" ? "max-w-[96vw] xl:max-w-[1440px]" : "max-w-6xl"
+        }`}
+      >
         {/* Header */}
         <header className="flex items-center justify-between gap-4 border-b border-[#23232A] bg-[#121215] px-5 py-3">
           <div className="min-w-0">
@@ -177,7 +168,7 @@ export function DeckAnalyzerModal({
               Analizador Táctico — {deckName || "Mazo sin título"}
             </h2>
             <p className="font-mono text-[11px] text-[#71717A]">
-              {totalCards} cartas · {format} · Hipergeométrica + Simulador Goldfish
+              {totalCards} cartas · {format} · Hipergeométrica + Grafo de Sinergias
             </p>
           </div>
 
@@ -218,34 +209,34 @@ export function DeckAnalyzerModal({
         <main className="flex-1 overflow-y-auto p-5">
           {entries.length === 0 ? (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-10 text-center text-sm text-slate-400">
-              Agrega cartas a tu mazo para ver el dashboard matemático y las simulaciones.
+              Agrega cartas a tu mazo para ver el dashboard matemático.
             </div>
           ) : error ? (
             <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 p-5 text-sm text-rose-200">
               {error}
             </div>
-          ) : loading && !report && tab !== "test-hand" && tab !== "compare" && tab !== "optimizer" ? (
+          ) : loading && !report && tab !== "test-hand" && tab !== "compare" && tab !== "graph" ? (
             <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
               <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
-              <span className="text-xs">
-                Calculando hipergeométricas, curva de oro y simulación de 5.000 partidas…
-              </span>
+              <span className="text-xs">Calculando hipergeométricas y curva de oro…</span>
             </div>
           ) : (
             <>
               {tab === "overview" && report && (
                 <AnalyticsOverviewTab
                   report={report}
+                  entries={entries}
+                  format={format}
                   onSelectCardById={handleSelectCardById}
+                  onInspectCard={onInspectCard}
+                  onAddCard={onAddCard}
                 />
               )}
-              {tab === "optimizer" && (
-                <OptimizerTab
+              {tab === "graph" && (
+                <DeckGraphTab
                   format={format}
                   entries={entries}
                   onInspectCard={onInspectCard}
-                  onApplySwap={(swap) => onApplySwap?.(swap)}
-                  onApplyAutocomplete={(additions) => onApplyAutocomplete?.(additions)}
                 />
               )}
               {tab === "composition" && report && (
@@ -260,15 +251,6 @@ export function DeckAnalyzerModal({
                   combat={report.combat}
                   entries={entries}
                   onThePlay={options.onThePlay}
-                  onSelectCardById={handleSelectCardById}
-                />
-              )}
-              {tab === "simulation" && report && (
-                <SimulationTab
-                  simulation={report.simulation}
-                  options={options}
-                  loading={loading}
-                  onChangeOptions={handleUpdateOptions}
                   onSelectCardById={handleSelectCardById}
                 />
               )}

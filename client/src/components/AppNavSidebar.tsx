@@ -3,18 +3,20 @@ import {
   BookOpen,
   FilePlus2,
   FolderKanban,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
 import { getFormatLabel, type DeckFormatMode } from "../types/myl";
 
-export type AppNavTab = "decks" | "catalog";
+export type AppNavTab = "decks" | "catalog" | "inventory";
 
 interface AppNavSidebarProps {
   activeTab: AppNavTab;
   collapsed: boolean;
   savedDecksCount: number;
   totalCatalogCards: number;
+  inventoryCopiesCount?: number;
   activeDeckName: string;
   activeDeckCardCount: number;
   activeDeckFormat: DeckFormatMode;
@@ -30,6 +32,7 @@ export function AppNavSidebar({
   collapsed,
   savedDecksCount,
   totalCatalogCards,
+  inventoryCopiesCount = 0,
   activeDeckName,
   activeDeckCardCount,
   activeDeckFormat,
@@ -56,6 +59,12 @@ export function AppNavSidebar({
       label: "Catálogo Completo",
       count: totalCatalogCards,
       icon: BookOpen,
+    },
+    {
+      id: "inventory",
+      label: "Inventario",
+      count: inventoryCopiesCount,
+      icon: Package,
     },
   ];
 

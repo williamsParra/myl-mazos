@@ -7,6 +7,7 @@ import { normalizeBanlistKey } from "../src/services/banlistService.js";
 import {
   inferBlogPrintingLabel,
   isCardAspectRatio,
+  isPrimerBloqueBlogPost,
   loadBlogAltArts,
   matchBlogMediaToCanonicalKey,
   type BlogAltArtSnapshot,
@@ -135,6 +136,62 @@ test("isCardAspectRatio valida proporciones exactas de carta MyL y rechaza ilust
     false,
   );
   assert.equal(isCardAspectRatio(), false);
+});
+
+test("isPrimerBloqueBlogPost rechaza Imperio, Furia, Primera Era y acepta Primer Bloque", () => {
+  // Imperio (Morgana-09)
+  assert.equal(
+    isPrimerBloqueBlogPost(
+      {
+        categories: [764, 868],
+        slug: "primer-vistazo-nuevas-mecanicas-demonios-y-titanes-para-la-raza-sombra",
+        title: "Primer Vistazo: Demonios y Titanes",
+      },
+      "Morgana 09",
+    ),
+    false,
+  );
+  // Primera Era (Lootbox Primera Era 2026)
+  assert.equal(
+    isPrimerBloqueBlogPost(
+      {
+        categories: [614],
+        slug: "lootbox-primera-era-2026",
+        title: "Lootbox Primera Era 2026",
+      },
+      "01 Dragón de Magma",
+    ),
+    false,
+  );
+  // Sengoku (Imperio por slug)
+  assert.equal(
+    isPrimerBloqueBlogPost(
+      { categories: [860], slug: "sengoku", title: "Sengoku" },
+      "189 Santo Grial",
+    ),
+    false,
+  );
+  // Primer Bloque válido por categoría oficial (728 / 767 / 871)
+  assert.equal(
+    isPrimerBloqueBlogPost(
+      {
+        categories: [728, 767],
+        slug: "novedades-primer-bloque-noviembre-2026",
+        title: "Novedades Primer Bloque",
+      },
+      "357 Vinculo del Aullido_Legendaria",
+    ),
+    true,
+  );
+  // Rechaza sufijo -old (comparativas Primera Era)
+  assert.equal(
+    matchBlogMediaToCanonicalKey(
+      "Morgana – old",
+      "https://blog.myl.cl/wp-content/uploads/2025/08/Morgana-old.png",
+      new Set([normalizeBanlistKey("Morgana")]),
+    ),
+    null,
+  );
 });
 
 test("inferBlogPrintingLabel distingue campañas, rework y fecha de promoción", () => {

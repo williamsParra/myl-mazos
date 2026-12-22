@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { closePool, pool } from "../db/pool.js";
+import { computeEditionCalibratedPowerScores } from "../domain/cardPowerScore.js";
 import {
   computeCardSemanticsHash,
   LLM_SEMANTICS_CACHE_PATH,
@@ -12,8 +13,11 @@ import {
   resolveCardSemanticsWithCache,
   type LlmSemanticsCacheFile,
 } from "../domain/cardSemanticsCache.js";
+import type { BanStatus } from "../types/domain.js";
 
 const execFileAsync = promisify(execFile);
+
+type EnrichProvider = "dice-harness" | "gemini-free" | "ollama";
 
 interface DbCardForEnrich {
   id: number;
@@ -27,19 +31,31 @@ interface DbCardForEnrich {
   subtypes: string;
   is_unique: boolean;
   is_basic_gold: boolean;
+  is_rework: boolean;
   is_oro_inicial: boolean;
+  ban_status: BanStatus;
 }
 
 function parseCliArgs(argv: string[]) {
   let edition = "espada-sagrada";
+  let provider: EnrichProvider = "dice-harness";
+  let modelOverride = "";
   let batchSize = 25;
   let delayMs = 1500;
   let limit = Infinity;
   let force = false;
+  let recomputeOnly = false;
 
   for (const arg of argv) {
     if (arg.startsWith("--edition=")) edition = arg.slice("--edition=".length).trim();
-    else if (arg.startsWith("--batch-size=")) {
+    else if (arg.startsWith("--provider=")) {
+      const val = arg.slice("--provider=".length).trim();
+      if (val === "gemini-free" || val === "ollama" || val === "dice-harness") {
+        provider = val;
+      }
+    } else if (arg.startsWith("--model=")) {
+      modelOverride = arg.slice("--model=".length).trim();
+    } else if (arg.startsWith("--batch-size=")) {
       batchSize = Math.max(1, Math.min(40, Number.parseInt(arg.slice("--batch-size=".length), 10) || 25));
     } else if (arg.startsWith("--delay-ms=")) {
       delayMs = Math.max(0, Number.parseInt(arg.slice("--delay-ms=".length), 10) || 1500);
@@ -47,9 +63,11 @@ function parseCliArgs(argv: string[]) {
       limit = Math.max(1, Number.parseInt(arg.slice("--limit=".length), 10) || Infinity);
     } else if (arg === "--force") {
       force = true;
+    } else if (arg === "--recompute-only") {
+      recomputeOnly = true;
     }
   }
-  return { edition, batchSize, delayMs, limit, force };
+  return { edition, provider, modelOverride, batchSize, delayMs, limit, force, recomputeOnly };
 }
 
 function buildBatchPrompt(cards: Array<{ hash: string; card: DbCardForEnrich }>): string {
@@ -93,6 +111,10 @@ VALORES PERMITIDOS:
   * Cuna de Wurms: [{ action: "shuffle", targetType: "aliado", targetRaces: ["dragon"], fromGraveyard: false }]
 - selfExileCost: true si la carta se destierra a sí misma (por coste, protección o fin de turno).
 - reanimatesOtherAlly: true SOLO si devuelve a la mano o pone en juego OTRO aliado desde tu cementerio (false en Lady Calvaur que se devuelve a sí misma).
+- recursionSpecs: [{ kind: "reanimate"|"tutor_to_hand"|"play_from_deck"|"bounce_own", fromZone: "cementerio"|"mazo_castillo"|"juego", scope: { cardTypes: ("aliado"|"talisman"|"arma"|"totem"|"oro"|"any")[], races: string[], subtypes: string[], minCost: number|null, maxCost: number|null } }] si busca/reanima/rebota otras cartas.
+- comboEnables: lista de etiquetas que esta carta HABILITA/ALIMENTA de ["ally_enter_etb","ally_leave_value","ally_attack_trigger","graveyard_fill","graveyard_play","gold_acceleration","cost_reduction","weapon_equip","totem_board","hand_discard","card_draw_engine","bounce_own_ally","furia_extra_attack","unblockable_evasion"].
+- comboPayoffs: lista del mismo vocabulario que esta carta NECESITA o PREMIA para brillar.
+- utilityTier: entero 1..5 calibrado para Primer Bloque competitivo (1=Challa/Obsoleta coste alto sin impacto, 2=Situacional/Baja, 3=Jugable/Sólida, 4=Competitiva/Fuerte, 5=Staple/Meta).
 - summary: resumen de 2 a 5 palabras en español (ej. "Ramp Armas", "Previene daño (auto-destierro)", "Counter · Baraja carta rival").
 
 FORMATO DE RESPUESTA OBLIGATORIO (solo un array JSON sin explicaciones extra):
@@ -106,6 +128,10 @@ FORMATO DE RESPUESTA OBLIGATORIO (solo un array JSON sin explicaciones extra):
     "requiresCardTypes": [],
     "rampSpecs": [],
     "sacrificeOutlets": [],
+    "recursionSpecs": [],
+    "comboEnables": [],
+    "comboPayoffs": [],
+    "utilityTier": 3,
     "grantsUnblockable": false,
     "selfExileCost": true,
     "hasPositiveLeaveTrigger": false,
@@ -177,32 +203,136 @@ async function runDiceHarnessBatch(
   }
 }
 
+async function runGeminiFreeBatch(
+  prompt: string,
+  modelOverride: string,
+): Promise<{ rawOutput: string; model: string }> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("Falta GEMINI_API_KEY en el entorno para usar --provider=gemini-free.");
+  }
+  const model = modelOverride || "gemini-2.5-flash-lite";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  return { rawOutput: text, model: `gemini-free/${model}` };
+}
+
+async function runOllamaBatch(
+  prompt: string,
+  modelOverride: string,
+): Promise<{ rawOutput: string; model: string }> {
+  const baseUrl = (process.env.OLLAMA_URL ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+  const model = modelOverride || "qwen2.5:7b";
+  const res = await fetch(`${baseUrl}/api/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      prompt,
+      stream: false,
+      format: "json",
+      options: { temperature: 0.1 },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Ollama HTTP ${res.status}: ${errText.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as { response?: string };
+  return { rawOutput: data.response ?? "", model: `ollama/${model}` };
+}
+
+async function runProviderBatch(
+  provider: EnrichProvider,
+  repoRoot: string,
+  prompt: string,
+  modelOverride: string,
+): Promise<{ rawOutput: string; model: string }> {
+  if (provider === "gemini-free") return runGeminiFreeBatch(prompt, modelOverride);
+  if (provider === "ollama") return runOllamaBatch(prompt, modelOverride);
+  return runDiceHarnessBatch(repoRoot, prompt);
+}
+
 async function updateSemanticsInDb(cards: DbCardForEnrich[]): Promise<number> {
   loadLlmSemanticsCache(true);
-  let updated = 0;
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    for (const c of cards) {
-      const sem = resolveCardSemanticsWithCache({
-        name: c.name,
+
+  const resolved = cards.map((c) => {
+    const sem = resolveCardSemanticsWithCache({
+      name: c.name,
+      typeSlug: c.type_slug,
+      raceSlug: c.race_slug,
+      cost: c.cost,
+      damage: c.damage,
+      ability: c.ability,
+      subtypes: c.subtypes ?? "",
+      isUnique: c.is_unique,
+      isBasicGold: c.is_basic_gold,
+      isOroInicial: c.is_oro_inicial,
+    });
+    return {
+      card: c,
+      sem,
+      item: {
+        id: c.id,
+        editionSlug: c.edition_slug,
         typeSlug: c.type_slug,
         raceSlug: c.race_slug,
         cost: c.cost,
         damage: c.damage,
         ability: c.ability,
-        subtypes: c.subtypes ?? "",
         isUnique: c.is_unique,
         isBasicGold: c.is_basic_gold,
+        isRework: c.is_rework,
         isOroInicial: c.is_oro_inicial,
-      });
-      await client.query("UPDATE cards SET semantics = $2::jsonb, updated_at = NOW() WHERE id = $1", [
-        c.id,
-        JSON.stringify(sem),
-      ]);
+        banStatus: c.ban_status,
+        semantics: sem,
+      },
+    };
+  });
+
+  const { scores, editionStats } = computeEditionCalibratedPowerScores(
+    resolved.map((r) => r.item),
+  );
+
+  let updated = 0;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const { card, sem } of resolved) {
+      const powerScore = scores.get(card.id) ?? 50;
+      await client.query(
+        "UPDATE cards SET semantics = $2::jsonb, power_score = $3, updated_at = NOW() WHERE id = $1",
+        [card.id, JSON.stringify(sem), powerScore],
+      );
       updated += 1;
     }
     await client.query("COMMIT");
+
+    console.log("[enrich] Resumen de power_score calibrado por Edición + Tipo:");
+    for (const st of editionStats) {
+      console.log(
+        `  - ${st.editionSlug}: ${st.count} cartas | min=${st.min} p50=${st.p50} avg=${st.avg} p90=${st.p90} max=${st.max}`,
+      );
+    }
+
     return updated;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -219,24 +349,37 @@ async function main() {
   const whereEdition = opts.edition === "all" ? "" : "AND e.slug = $1";
   const params = opts.edition === "all" ? [] : [opts.edition];
 
-  const res = await pool.query<DbCardForEnrich>(
+  const allRes = await pool.query<DbCardForEnrich>(
     `SELECT
        c.id, c.name, e.slug AS edition_slug, t.slug AS type_slug, r.slug AS race_slug,
-       c.cost, c.damage, c.ability, c.subtypes, c.is_unique, c.is_basic_gold, c.is_oro_inicial
+       c.cost, c.damage, c.ability, c.subtypes, c.is_unique, c.is_basic_gold,
+       c.is_rework, c.is_oro_inicial, c.ban_status
      FROM cards c
      JOIN editions e ON e.id = c.edition_id
      JOIN card_types t ON t.id = c.type_id
      JOIN races r ON r.id = c.race_id
-     WHERE c.is_basic_gold = FALSE AND trim(c.ability) != ''
+     WHERE 1=1
      ${whereEdition}
      ORDER BY e.id ASC, c.type_id ASC, c.name ASC`,
     params,
   );
 
+  if (opts.recomputeOnly) {
+    const dbUpdated = await updateSemanticsInDb(allRes.rows);
+    console.log(
+      `[enrich] Recompute determinista v9 + power_score finalizado: ${dbUpdated} cartas actualizadas en PostgreSQL.`,
+    );
+    return;
+  }
+
+  const withAbility = allRes.rows.filter(
+    (c) => !c.is_basic_gold && (c.ability ?? "").trim().length > 0,
+  );
+
   const cache: LlmSemanticsCacheFile = { ...loadLlmSemanticsCache(true) };
   const pending: Array<{ hash: string; card: DbCardForEnrich }> = [];
 
-  for (const card of res.rows) {
+  for (const card of withAbility) {
     const hash = computeCardSemanticsHash({
       name: card.name,
       typeSlug: card.type_slug,
@@ -251,7 +394,7 @@ async function main() {
   }
 
   console.log(
-    `[enrich] Edición: ${opts.edition} | Total con habilidad: ${res.rows.length} | Pendientes: ${pending.length} | Ya cacheadas: ${res.rows.length - pending.length}`,
+    `[enrich] Proveedor: ${opts.provider} | Edición: ${opts.edition} | Total con habilidad: ${withAbility.length} | Pendientes: ${pending.length} | Ya cacheadas: ${withAbility.length - pending.length}`,
   );
 
   const totalBatches = Math.ceil(pending.length / opts.batchSize);
@@ -267,7 +410,12 @@ async function main() {
 
     try {
       const prompt = buildBatchPrompt(slice);
-      const { rawOutput, model } = await runDiceHarnessBatch(repoRoot, prompt);
+      const { rawOutput, model } = await runProviderBatch(
+        opts.provider,
+        repoRoot,
+        prompt,
+        opts.modelOverride,
+      );
       const items = extractJsonArrayFromOutput(rawOutput);
       let validInBatch = 0;
 
@@ -312,7 +460,7 @@ async function main() {
     }
   }
 
-  const dbUpdated = await updateSemanticsInDb(res.rows);
+  const dbUpdated = await updateSemanticsInDb(allRes.rows);
   console.log(
     `[enrich] Finalizado. Nuevas enriquecidas: ${enrichedCount} | Lotes fallidos: ${failedBatches} | Filas actualizadas en PostgreSQL: ${dbUpdated}.`,
   );

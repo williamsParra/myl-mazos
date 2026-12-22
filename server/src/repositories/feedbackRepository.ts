@@ -1,4 +1,7 @@
 import { pool } from "../db/pool.js";
+import { makeCanonicalPairKey } from "../domain/cardClassifier.js";
+
+export { makeCanonicalPairKey };
 
 export type ComboFeedbackKind =
   | "internal_combo"
@@ -133,12 +136,6 @@ export async function deleteComboFeedback(feedbackKey: string): Promise<boolean>
 export interface BadFeedbackFilter {
   pairKeys: Set<string>;
   engineKeys: Set<string>;
-}
-
-export function makeCanonicalPairKey(cardAId: number, cardBId: number): string {
-  const minId = Math.min(cardAId, cardBId);
-  const maxId = Math.max(cardAId, cardBId);
-  return `${minId}:${maxId}`;
 }
 
 export async function getBadFeedbackFilter(): Promise<BadFeedbackFilter> {

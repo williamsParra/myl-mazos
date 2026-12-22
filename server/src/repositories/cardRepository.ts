@@ -1,5 +1,6 @@
 import { pool } from "../db/pool.js";
 import { normalizeCardName } from "../domain/cardClassifier.js";
+import { computeCardPowerScore } from "../domain/cardPowerScore.js";
 import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
 import { SEMANTICS_SCHEMA_VERSION } from "../domain/cardSemanticsParser.js";
 import type {
@@ -10,6 +11,8 @@ import type {
   CardVariantDTO,
   DeckFormatMode,
   EditionDTO,
+  FunctionalRole,
+  KeywordTag,
   LookupItem,
 } from "../types/domain.js";
 
@@ -26,6 +29,9 @@ export interface CardQueryFilters {
   cost?: string;
   damage?: string;
   subtype?: string;
+  role?: FunctionalRole;
+  keyword?: KeywordTag;
+  sort?: "default" | "power_desc" | "power_asc" | "cost_asc" | "name_asc";
   banStatus?: BanStatus;
   hideBanned?: boolean;
   onlyReworks?: boolean;
@@ -75,6 +81,7 @@ interface CardRow {
   printings: string[] | null;
   max_copies: number;
   image_url: string;
+  power_score: number | null;
   semantics: CardSemantics | null;
 }
 
@@ -113,6 +120,7 @@ const CARD_SELECT_SQL = `
     c.printings,
     c.max_copies,
     c.image_url,
+    c.power_score,
     c.semantics
   FROM cards c
   JOIN editions e ON e.id = c.edition_id
@@ -146,6 +154,23 @@ function resolveSemantics(row: CardRow): CardSemantics {
 }
 
 function mapCardRow(row: CardRow): CardDTO {
+  const semantics = resolveSemantics(row);
+  const powerScore =
+    typeof row.power_score === "number"
+      ? row.power_score
+      : computeCardPowerScore({
+          typeSlug: row.type_slug,
+          cost: row.cost,
+          damage: row.damage,
+          ability: row.ability,
+          isUnique: row.is_unique,
+          isBasicGold: row.is_basic_gold,
+          isRework: row.is_rework,
+          isOroInicial: row.is_oro_inicial,
+          banStatus: row.ban_status,
+          semantics,
+        });
+
   return {
     id: row.id,
     edid: row.edid,
@@ -180,7 +205,8 @@ function mapCardRow(row: CardRow): CardDTO {
     printings: Array.isArray(row.printings) ? row.printings : [],
     maxCopies: row.max_copies,
     imageUrl: row.image_url,
-    semantics: resolveSemantics(row),
+    powerScore,
+    semantics,
   };
 }
 
@@ -296,15 +322,15 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
     return `$${params.length}`;
   };
 
+  let nameRankParam: string | null = null;
+
   if (filters.q && filters.q.trim().length > 0) {
     const rawTrimmed = filters.q.trim();
-    const pattern = `%${escapeLikePattern(rawTrimmed)}%`;
-    const normPattern = `%${escapeLikePattern(normalizeCardName(rawTrimmed))}%`;
-    const p1 = pushParam(pattern);
-    const p2 = pushParam(normPattern);
-    conditions.push(
-      `(c.name ILIKE ${p1} ESCAPE '\\' OR c.normalized_name ILIKE ${p2} ESCAPE '\\' OR c.ability ILIKE ${p1} ESCAPE '\\' OR c.subtypes ILIKE ${p1} ESCAPE '\\')`,
-    );
+    const normQuery = normalizeCardName(rawTrimmed);
+    const normPattern = `%${escapeLikePattern(normQuery)}%`;
+    const pNorm = pushParam(normPattern);
+    nameRankParam = pNorm;
+    conditions.push(`c.search_text ILIKE ${pNorm} ESCAPE '\\'`);
   }
 
   if (filters.edition) {
@@ -329,9 +355,17 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
 
   if (filters.subtype) {
     const p = pushParam(filters.subtype.trim().toLowerCase());
-    conditions.push(
-      `EXISTS (SELECT 1 FROM unnest(string_to_array(LOWER(c.subtypes), ',')) AS st WHERE TRIM(st) = ${p})`,
-    );
+    conditions.push(`c.subtypes_arr @> ARRAY[${p}]::text[]`);
+  }
+
+  if (filters.role) {
+    const p = pushParam(filters.role);
+    conditions.push(`c.semantics->'roles' ? ${p}`);
+  }
+
+  if (filters.keyword) {
+    const p = pushParam(filters.keyword);
+    conditions.push(`c.semantics->'keywords' ? ${p}`);
   }
 
   if (filters.banStatus) {
@@ -392,14 +426,27 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   const limitParam = pushParam(pageSize);
   const offsetParam = pushParam(offset);
 
+  const relevanceOrder = nameRankParam
+    ? `CASE WHEN c.normalized_name ILIKE ${nameRankParam} ESCAPE '\\' THEN 0 ELSE 1 END ASC,`
+    : "";
+
+  const sortOrder =
+    filters.sort === "power_desc"
+      ? `c.power_score DESC, c.type_id ASC, COALESCE(c.cost, -1) ASC, c.name ASC`
+      : filters.sort === "power_asc"
+        ? `c.power_score ASC, c.type_id ASC, COALESCE(c.cost, -1) ASC, c.name ASC`
+        : filters.sort === "cost_asc"
+          ? `COALESCE(c.cost, -1) ASC, c.power_score DESC, c.name ASC`
+          : filters.sort === "name_asc"
+            ? `c.name ASC`
+            : `CASE WHEN c.ban_status = 'banned' THEN 1 ELSE 0 END ASC, c.type_id ASC, COALESCE(c.cost, -1) ASC, c.name ASC`;
+
   const listSql = `
     ${CARD_SELECT_SQL}
     ${whereClause}
     ORDER BY
-      CASE WHEN c.ban_status = 'banned' THEN 1 ELSE 0 END ASC,
-      c.type_id ASC,
-      COALESCE(c.cost, -1) ASC,
-      c.name ASC
+      ${relevanceOrder}
+      ${sortOrder}
     LIMIT ${limitParam} OFFSET ${offsetParam}
   `;
 
@@ -563,5 +610,23 @@ export async function getCandidateCardsForRecommendations(options: {
     ORDER BY c.type_id ASC, COALESCE(c.cost, 0) ASC, c.name ASC
   `;
   const res = await pool.query<CardRow>(sql, params);
+  return res.rows.map(mapCardRow);
+}
+
+export async function getEditionCardsByCardId(cardId: number): Promise<CardDTO[]> {
+  const targetRes = await pool.query<{ edition_id: number }>(
+    `SELECT edition_id FROM cards WHERE id = $1`,
+    [cardId],
+  );
+  const editionId = targetRes.rows[0]?.edition_id;
+  if (!editionId) return [];
+
+  const res = await pool.query<CardRow>(
+    `
+    ${CARD_SELECT_SQL}
+    WHERE c.edition_id = $1
+    `,
+    [editionId],
+  );
   return res.rows.map(mapCardRow);
 }

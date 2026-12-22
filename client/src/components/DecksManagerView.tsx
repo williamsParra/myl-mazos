@@ -1,20 +1,28 @@
 import {
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
+  Bookmark,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Columns3,
   Copy,
   Download,
   FilePlus2,
   GripVertical,
+  History,
+  ImageDown,
   LayoutGrid,
   List,
   Loader2,
   Minus,
+  Package,
   PanelBottom,
   PanelRight,
   PanelRightClose,
   Plus,
+  Printer,
   Save,
   Trash2,
   Upload,
@@ -30,8 +38,10 @@ import type {
   DeckSummaryDTO,
   DeckValidationResult,
 } from "../types/myl";
+import { DeckCurveView } from "./editor/DeckCurveView";
 import { InlineCardBrowser } from "./editor/InlineCardBrowser";
 import { CardHoverPreview, useCardHoverPreview } from "./shared/CardHoverPreview";
+import { exportDeckVisualPng, printTournamentDeckSheet } from "../utils/deckExportImage";
 
 interface DecksManagerViewProps {
   savedDecks: DeckSummaryDTO[];
@@ -41,7 +51,9 @@ interface DecksManagerViewProps {
   activeDeckName: string;
   activeDeckFormat: DeckFormatMode;
   activeDeckEntries: DeckCardEntry[];
+  maybeboardEntries?: DeckCardEntry[];
   deckQuantities: Map<number, number>;
+  inventoryQuantities?: Map<number, number>;
   validation: DeckValidationResult | null;
   stats: DeckStatsResult | null;
   meta: CatalogMetaResponse | null;
@@ -54,8 +66,13 @@ interface DecksManagerViewProps {
   onDeckFormatChange: (format: DeckFormatMode) => void;
   onAddCard: (card: CardDTO) => void;
   onRemoveCard: (cardId: number) => void;
+  onAddToMaybeboard?: (card: CardDTO) => void;
+  onRemoveFromMaybeboard?: (cardId: number) => void;
+  onPromoteFromMaybeboard?: (card: CardDTO) => void;
   onSaveActiveDeck: () => void;
   onAnalyzeActiveDeck: () => void;
+  onOpenSnapshots?: () => void;
+  onOpenMissingCards?: () => void;
   onOpenImport: () => void;
   onInspectCard: (card: CardDTO) => void;
   onExportDeck: (name: string, cards: DeckCardEntry[]) => void;
@@ -145,7 +162,9 @@ export function DecksManagerView({
   activeDeckName,
   activeDeckFormat,
   activeDeckEntries,
+  maybeboardEntries = [],
   deckQuantities,
+  inventoryQuantities,
   validation,
   stats,
   meta,
@@ -158,8 +177,13 @@ export function DecksManagerView({
   onDeckFormatChange,
   onAddCard,
   onRemoveCard,
+  onAddToMaybeboard,
+  onRemoveFromMaybeboard,
+  onPromoteFromMaybeboard,
   onSaveActiveDeck,
   onAnalyzeActiveDeck,
+  onOpenSnapshots,
+  onOpenMissingCards,
   onOpenImport,
   onInspectCard,
   onExportDeck,
@@ -171,6 +195,7 @@ export function DecksManagerView({
   const [cardDensity, setCardDensity] = useState<CardDensity>("sm");
   const [browserLayout, setBrowserLayout] = useState<BrowserLayout>("side");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [maybeboardOpen, setMaybeboardOpen] = useState(true);
   const { hoverPreview, scheduleHoverPreview, clearHoverPreview } = useCardHoverPreview();
 
   // Al entrar a Mis Mazos, si no hay mazo cargado todavía y existen mazos guardados, cargar el primero automáticamente
@@ -199,6 +224,16 @@ export function DecksManagerView({
     () => activeDeckEntries.reduce((sum, e) => sum + e.quantity, 0),
     [activeDeckEntries],
   );
+
+  const missingInInventoryCount = useMemo(() => {
+    if (!inventoryQuantities) return 0;
+    let missing = 0;
+    for (const e of activeDeckEntries) {
+      const owned = inventoryQuantities.get(e.card.id) ?? 0;
+      if (owned < e.quantity) missing += e.quantity - owned;
+    }
+    return missing;
+  }, [activeDeckEntries, inventoryQuantities]);
 
   // Detectar raza y edición dominantes del mazo activo para el filtro "Compatibles" del buscador
   const { detectedRaceSlug, detectedEditionSlug } = useMemo(() => {
@@ -392,6 +427,27 @@ export function DecksManagerView({
             Analizar
           </button>
 
+          {onOpenMissingCards && (
+            <button
+              type="button"
+              onClick={onOpenMissingCards}
+              disabled={totalCards === 0}
+              title="Ver qué cartas de este mazo ya tienes en inventario y cuáles te faltan"
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-40 ${
+                totalCards > 0 && missingInInventoryCount === 0
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                  : "border-[#34343E] bg-[#19191E] text-[#A1A1AA] hover:border-[#E5A93B] hover:text-[#F4F4F6]"
+              }`}
+            >
+              <Package className="h-3.5 w-3.5" />
+              <span className="font-mono tabular-nums">
+                {missingInInventoryCount === 0 && totalCards > 0
+                  ? "Completo"
+                  : `Faltan ${missingInInventoryCount}`}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onSaveActiveDeck}
@@ -436,8 +492,51 @@ export function DecksManagerView({
             >
               <Download className="h-3.5 w-3.5" />
             </button>
+            <button
+              type="button"
+              disabled={totalCards === 0}
+              onClick={() =>
+                void exportDeckVisualPng({
+                  deckName: activeDeckName || "Mazo Primer Bloque",
+                  format: activeDeckFormat,
+                  entries: activeDeckEntries,
+                })
+              }
+              title="Descargar imagen PNG del mazo (con artes elegidos)"
+              aria-label="Exportar PNG del mazo"
+              className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#E5A93B] disabled:opacity-35"
+            >
+              <ImageDown className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={totalCards === 0}
+              onClick={() =>
+                printTournamentDeckSheet({
+                  deckName: activeDeckName || "Mazo Primer Bloque",
+                  format: activeDeckFormat,
+                  entries: activeDeckEntries,
+                })
+              }
+              title="Imprimir Hoja Oficial de Torneo (PDF)"
+              aria-label="Imprimir hoja de torneo"
+              className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#F4F4F6] disabled:opacity-35"
+            >
+              <Printer className="h-3.5 w-3.5" />
+            </button>
             {activeDeckId && (
               <>
+                {onOpenSnapshots && (
+                  <button
+                    type="button"
+                    onClick={onOpenSnapshots}
+                    title="Historial de versiones y Snapshots del mazo"
+                    aria-label="Historial de snapshots"
+                    className="rounded-md p-1.5 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#19191E] hover:text-[#E5A93B]"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busyDeckId === activeDeckId}
@@ -723,143 +822,17 @@ export function DecksManagerView({
               )}
             </div>
           ) : displayMode === "curve" ? (
-            <div className="flex items-start gap-3 overflow-x-auto pb-8">
-              {curveColumns.map((col) => {
-                const colWidth =
-                  cardDensity === "sm"
-                    ? "w-[126px]"
-                    : cardDensity === "md"
-                      ? "w-[148px]"
-                      : "w-[174px]";
-                const overlapClass =
-                  cardDensity === "sm"
-                    ? "-mt-[126px]"
-                    : cardDensity === "md"
-                      ? "-mt-[150px]"
-                      : "-mt-[178px]";
-                return (
-                  <div key={col.key} className={`${colWidth} shrink-0`}>
-                    <div className="mb-2 border-b border-[#23232A] pb-1.5">
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                          {col.label}
-                        </span>
-                        <span className="font-mono text-[11px] font-bold tabular-nums text-[#F4F4F6]">
-                          {col.count}
-                        </span>
-                      </div>
-                      <div className="mt-1 h-[2px] w-full overflow-hidden rounded-full bg-[#19191E]">
-                        <div
-                          className="h-full bg-[#E5A93B]"
-                          style={{ width: `${col.pct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col pt-1">
-                      {col.items.map((entry, idx) => (
-                        <div
-                          key={entry.card.id}
-                          draggable
-                          onDragStart={(e) => {
-                            clearHoverPreview();
-                            startDrag("deck", entry.card, e);
-                          }}
-                          onDragEnd={endDrag}
-                          onMouseEnter={(e) => scheduleHoverPreview(entry.card, e.currentTarget)}
-                          onMouseLeave={clearHoverPreview}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            clearHoverPreview();
-                            onRemoveCard(entry.card.id);
-                          }}
-                          style={{ zIndex: idx + 1 }}
-                          className={`group relative cursor-grab overflow-hidden rounded-md border border-[#23232A] bg-[#121215] transition-transform duration-150 hover:z-30 hover:-translate-y-1.5 hover:border-[#E5A93B] active:cursor-grabbing ${
-                            idx > 0 ? overlapClass : ""
-                          } ${entry.quantity > 1 ? "shadow-[2px_2px_0_0_#23232A]" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearHoverPreview();
-                              onInspectCard(entry.card);
-                            }}
-                            className="relative block aspect-[5/7] w-full overflow-hidden bg-[#0B0B0D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A93B]"
-                            title={`${entry.card.name} — Clic: detalle · Clic derecho: quitar 1`}
-                          >
-                            {entry.card.imageUrl ? (
-                              <img
-                                src={entry.card.imageUrl}
-                                alt={entry.card.name}
-                                loading="lazy"
-                                draggable={false}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#71717A]">
-                                {entry.card.name}
-                              </div>
-                            )}
-
-                            {/* Franja superior siempre visible para leer la pila solapada */}
-                            <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-1 bg-[#0B0B0D]/85 px-1.5 py-0.5 text-[10px] border-b border-[#23232A]/70">
-                              <span className="truncate font-medium text-[#F4F4F6]">
-                                {entry.card.name}
-                              </span>
-                              <span className="shrink-0 font-mono text-[10px] font-bold tabular-nums text-[#E5A93B]">
-                                ×{entry.quantity}
-                              </span>
-                            </div>
-
-                            {/* Controles rápidos al hover */}
-                            <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1 bg-[#0B0B0D]/90 px-1.5 py-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onRemoveCard(entry.card.id);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    onRemoveCard(entry.card.id);
-                                  }
-                                }}
-                                aria-label={`Quitar 1 copia de ${entry.card.name}`}
-                                className="flex h-5 w-5 items-center justify-center rounded bg-rose-600/90 text-white hover:bg-rose-500"
-                              >
-                                <Minus className="h-3 w-3" />
-                              </span>
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onAddCard(entry.card);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    onAddCard(entry.card);
-                                  }
-                                }}
-                                aria-label={`Agregar 1 copia de ${entry.card.name}`}
-                                className="flex h-5 w-5 items-center justify-center rounded bg-[#E5A93B] text-[#0B0B0D] hover:bg-[#EFC062]"
-                              >
-                                <Plus className="h-3 w-3" />
-                              </span>
-                            </div>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <DeckCurveView
+              columns={curveColumns}
+              cardDensity={cardDensity}
+              onStartDrag={(card, e) => startDrag("deck", card, e)}
+              onEndDrag={endDrag}
+              onScheduleHover={scheduleHoverPreview}
+              onClearHover={clearHoverPreview}
+              onInspectCard={onInspectCard}
+              onAddCard={onAddCard}
+              onRemoveCard={onRemoveCard}
+            />
           ) : (
             <div className="space-y-5">
               {groupedSections.map((section) => (
@@ -1035,6 +1008,99 @@ export function DecksManagerView({
               ))}
             </div>
           )}
+
+          {/* Panel colapsable: Maybeboard / Pruebas */}
+          {(maybeboardEntries.length > 0 || onAddToMaybeboard) && (
+            <div className="mt-5 rounded-lg border border-[#23232A] bg-[#121215]">
+              <button
+                type="button"
+                onClick={() => setMaybeboardOpen((v) => !v)}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left transition-colors hover:bg-[#19191E]"
+              >
+                <div className="flex items-center gap-2">
+                  <Bookmark className="h-3.5 w-3.5 text-sky-400" />
+                  <span className="text-xs font-semibold text-[#F4F4F6]">
+                    Maybeboard / Pruebas
+                  </span>
+                  <span className="rounded bg-[#19191E] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+                    {maybeboardEntries.reduce((s, e) => s + e.quantity, 0)} cartas
+                  </span>
+                </div>
+                {maybeboardOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-[#8E8E98]" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 text-[#8E8E98]" />
+                )}
+              </button>
+
+              {maybeboardOpen && (
+                <div className="border-t border-[#23232A] p-3">
+                  {maybeboardEntries.length === 0 ? (
+                    <p className="text-[11px] text-[#71717A]">
+                      Usa el icono de marcador en el buscador para guardar cartas candidatas sin alterar tus 50 cartas principales.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+                      {maybeboardEntries.map((entry) => (
+                        <div
+                          key={entry.card.id}
+                          onMouseEnter={(e) => scheduleHoverPreview(entry.card, e.currentTarget)}
+                          onMouseLeave={clearHoverPreview}
+                          className="flex items-center justify-between gap-2 rounded-md border border-[#23232A] bg-[#16161A] px-2.5 py-1.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onInspectCard(entry.card)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                          >
+                            <span className="font-mono text-[11px] font-semibold text-sky-300 tabular-nums">
+                              {entry.quantity}x
+                            </span>
+                            <span className="truncate font-medium text-[#F4F4F6] hover:text-[#E5A93B]">
+                              {entry.card.name}
+                            </span>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {onPromoteFromMaybeboard && (
+                              <button
+                                type="button"
+                                onClick={() => onPromoteFromMaybeboard(entry.card)}
+                                title="Mover 1 copia al mazo principal"
+                                className="inline-flex items-center gap-0.5 rounded border border-[#E5A93B]/40 bg-[#E5A93B]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#E5A93B] hover:bg-[#E5A93B]/20"
+                              >
+                                <ArrowUpRight className="h-3 w-3" />
+                                Mazo
+                              </button>
+                            )}
+                            {onAddToMaybeboard && (
+                              <button
+                                type="button"
+                                onClick={() => onAddToMaybeboard(entry.card)}
+                                aria-label={`Sumar 1 copia de ${entry.card.name} en Maybeboard`}
+                                className="flex h-5 w-5 items-center justify-center rounded border border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            )}
+                            {onRemoveFromMaybeboard && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveFromMaybeboard(entry.card.id)}
+                                aria-label={`Quitar 1 copia de ${entry.card.name} de Maybeboard`}
+                                className="flex h-5 w-5 items-center justify-center rounded border border-[#23232A] bg-[#19191E] text-[#A1A1AA] hover:border-rose-500/60 hover:text-rose-300"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* PANEL INTEGRADO: Buscador de Cartas */}
@@ -1052,6 +1118,7 @@ export function DecksManagerView({
               detectedRaceSlug={detectedRaceSlug}
               detectedEditionSlug={detectedEditionSlug}
               deckQuantities={deckQuantities}
+              inventoryQuantities={inventoryQuantities}
               layout={browserLayout}
               dragging={dragging}
               isRemoveDropOver={overZone === "remove"}
@@ -1060,6 +1127,7 @@ export function DecksManagerView({
               onEndDrag={endDrag}
               onAddCard={onAddCard}
               onRemoveCard={onRemoveCard}
+              onAddToMaybeboard={onAddToMaybeboard}
               onInspectCard={onInspectCard}
             />
           </div>
