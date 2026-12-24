@@ -12,10 +12,11 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { mylApi } from "../../api/mylApi";
 import type { ActiveCardDrag } from "../../hooks/useDeckDragDrop";
-import type {
-  CardDTO,
-  CatalogMetaResponse,
-  DeckFormatMode,
+import {
+  getEffectiveMaxCopies,
+  type CardDTO,
+  type CatalogMetaResponse,
+  type DeckFormatMode,
 } from "../../types/myl";
 import {
   CardSearchFilterBar,
@@ -23,6 +24,7 @@ import {
   type CardSearchFiltersState,
 } from "../shared/CardSearchFilterBar";
 import { CardHoverPreview, useCardHoverPreview } from "../shared/CardHoverPreview";
+import { extractAbilitySnippet } from "../../utils/cardSearch";
 
 interface InlineCardBrowserProps {
   meta: CatalogMetaResponse | null;
@@ -48,12 +50,7 @@ interface InlineCardBrowserProps {
 }
 
 function getEffectiveMax(card: CardDTO, format: DeckFormatMode): number {
-  if (format === "libre") {
-    if (card.isBasicGold) return 50;
-    return card.isUnique ? 1 : 3;
-  }
-  if (card.banStatus === "banned") return 0;
-  return card.maxCopies;
+  return getEffectiveMaxCopies(card, format);
 }
 
 export function InlineCardBrowser({
@@ -128,6 +125,7 @@ export function InlineCardBrowser({
       const pageSize = layout === "bottom" ? 24 : 18;
       const res = await mylApi.getCards({
         q: debouncedQ || undefined,
+        searchIn: filters.searchIn && filters.searchIn !== "all" ? filters.searchIn : undefined,
         edition: effectiveEdition || undefined,
         type: filters.type || undefined,
         race: effectiveRace || undefined,
@@ -139,6 +137,7 @@ export function InlineCardBrowser({
         sort: filters.sort && filters.sort !== "default" ? filters.sort : undefined,
         onlyReworks: filters.onlyReworks || undefined,
         hideBanned: filters.hideBanned && format !== "libre",
+        inInventory: onlyInInventory || undefined,
         page,
         pageSize,
       });
@@ -148,9 +147,6 @@ export function InlineCardBrowser({
         items = items.filter(
           (c) => c.typeSlug !== "aliado" || c.raceSlug === detectedRaceSlug,
         );
-      }
-      if (onlyInInventory && inventoryQuantities) {
-        items = items.filter((c) => (inventoryQuantities.get(c.id) ?? 0) > 0);
       }
 
       setCards(items);
@@ -163,6 +159,7 @@ export function InlineCardBrowser({
     }
   }, [
     debouncedQ,
+    filters.searchIn,
     effectiveEdition,
     effectiveRace,
     filters.type,
@@ -419,6 +416,32 @@ export function InlineCardBrowser({
                       </button>
                     </div>
                   </div>
+                  {(() => {
+                    if (!debouncedQ || filters.searchIn === "name") return null;
+                    const snippet = extractAbilitySnippet(card.ability, debouncedQ, 82);
+                    if (!snippet) return null;
+                    return (
+                      <div
+                        title={card.ability}
+                        className="border-t border-[#23232A]/80 bg-[#0B0B0D]/90 px-1.5 py-1 text-[10px] leading-snug text-[#D4D4D8]"
+                      >
+                        <p className="line-clamp-2">
+                          {snippet.segments.map((seg, idx) =>
+                            seg.highlight ? (
+                              <mark
+                                key={idx}
+                                className="rounded-sm bg-[#E5A93B]/25 px-0.5 font-semibold text-[#FDE68A]"
+                              >
+                                {seg.text}
+                              </mark>
+                            ) : (
+                              <span key={idx}>{seg.text}</span>
+                            ),
+                          )}
+                        </p>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

@@ -50,7 +50,7 @@ export function DeckImportExportModal({
       aria-modal="true"
     >
       <div
-        className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl"
+        className="w-full max-w-xl rounded-lg border border-[#34343E] bg-[#121215] p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -60,7 +60,7 @@ export function DeckImportExportModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            className="rounded-lg p-1.5 text-[#A1A1AA] hover:bg-[#19191E] hover:text-[#F4F4F6]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -72,13 +72,13 @@ export function DeckImportExportModal({
               readOnly
               value={exportText}
               rows={14}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200 focus:outline-none"
+              className="w-full rounded-lg border border-[#34343E] bg-[#0B0B0D] p-3 font-mono text-xs text-[#F4F4F6] focus:outline-none"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400"
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-[#0B0B0D] transition hover:bg-amber-400"
               >
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copied ? "Copiado" : "Copiar lista"}
@@ -87,13 +87,13 @@ export function DeckImportExportModal({
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#A1A1AA]">
               Pega una lista con líneas como{" "}
-              <code className="rounded bg-slate-800 px-1.5 py-0.5 text-amber-300">
+              <code className="rounded bg-[#19191E] px-1.5 py-0.5 text-amber-300">
                 3x Rey Arturo Pendragon [espada-sagrada]
               </code>{" "}
               o{" "}
-              <code className="rounded bg-slate-800 px-1.5 py-0.5 text-amber-300">
+              <code className="rounded bg-[#19191E] px-1.5 py-0.5 text-amber-300">
                 12x Tierras Cultivadas
               </code>
               .
@@ -103,7 +103,7 @@ export function DeckImportExportModal({
               onChange={(e) => setInputText(e.target.value)}
               rows={12}
               placeholder={"3x Rey Arturo Pendragon [espada-sagrada]\n1x Dragon Dorado\n14x Tierras Cultivadas"}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 font-mono text-xs text-slate-200 placeholder:text-slate-600 focus:border-amber-500 focus:outline-none"
+              className="w-full rounded-lg border border-[#34343E] bg-[#0B0B0D] p-3 font-mono text-xs text-[#F4F4F6] placeholder:text-[#71717A] focus:border-amber-500 focus:outline-none"
             />
             {error && (
               <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
@@ -114,7 +114,7 @@ export function DeckImportExportModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                className="rounded-lg border border-[#34343E] px-4 py-2 text-sm text-[#D4D4D8] hover:bg-[#19191E]"
               >
                 Cancelar
               </button>
@@ -122,7 +122,7 @@ export function DeckImportExportModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={submitting || !inputText.trim()}
-                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-[#0B0B0D] transition hover:bg-amber-400 disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {submitting ? "Importando..." : "Cargar en constructor"}

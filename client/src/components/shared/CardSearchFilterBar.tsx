@@ -1,11 +1,13 @@
 import { Search, X } from "lucide-react";
 import { useMemo } from "react";
 import type { CatalogMetaResponse, FunctionalRole, KeywordTag } from "../../types/myl";
+import type { CardSearchScope } from "../../utils/cardSearch";
 
 export type CardSortOption = "default" | "power_desc" | "power_asc" | "cost_asc" | "name_asc";
 
 export interface CardSearchFiltersState {
   q: string;
+  searchIn?: CardSearchScope;
   edition: string;
   type: string;
   race: string;
@@ -21,6 +23,7 @@ export interface CardSearchFiltersState {
 
 export const EMPTY_CARD_FILTERS: CardSearchFiltersState = {
   q: "",
+  searchIn: "all",
   edition: "",
   type: "",
   race: "",
@@ -115,8 +118,11 @@ export function CardSearchFilterBar({
       ? meta.subtypes
       : ["Draco", "Sir", "Goblin", "Amazona", "Musa", "Minotauro"];
 
+  const searchIn: CardSearchScope = filters.searchIn ?? "all";
+
   const hasActiveFilters =
     filters.q.trim() !== "" ||
+    searchIn !== "all" ||
     filters.edition !== "" ||
     filters.type !== "" ||
     filters.race !== "" ||
@@ -137,15 +143,21 @@ export function CardSearchFilterBar({
           : "rounded-lg border border-[#23232A] bg-[#121215] p-3.5"
       }`}
     >
-      {/* Fila 1: Búsqueda + botón Compatibles opcional */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      {/* Fila 1: Búsqueda + selector de ámbito + botón Compatibles opcional */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
           <input
             type="text"
             value={filters.q}
             onChange={(e) => onChange({ q: e.target.value })}
-            placeholder="Buscar carta por nombre o habilidad…"
+            placeholder={
+              searchIn === "name"
+                ? "Buscar solo por nombre…"
+                : searchIn === "ability"
+                  ? "Buscar por habilidad (ej. roba, destierra, anula)…"
+                  : "Buscar carta por nombre o habilidad (ej. roba, destierra)…"
+            }
             aria-label="Buscar carta por nombre o habilidad"
             className="w-full rounded-md border border-[#23232A] bg-[#0B0B0D] py-1.5 pl-8 pr-7 text-xs text-[#F4F4F6] placeholder-[#71717A] transition-colors duration-150 focus:border-[#E5A93B] focus:outline-none"
           />
@@ -159,6 +171,37 @@ export function CardSearchFilterBar({
               <X className="h-3.5 w-3.5" />
             </button>
           )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Ámbito de búsqueda"
+          className="inline-flex shrink-0 rounded-md border border-[#23232A] bg-[#0B0B0D] p-0.5"
+        >
+          {(
+            [
+              { value: "all", label: "Todo" },
+              { value: "name", label: "Nombre" },
+              { value: "ability", label: "Habilidad" },
+            ] as const
+          ).map((opt) => {
+            const active = searchIn === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChange({ searchIn: opt.value })}
+                className={`rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                  active
+                    ? "bg-[#222228] text-[#E5A93B]"
+                    : "text-[#A1A1AA] hover:text-[#F4F4F6]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
         {compatibleToggle?.available && (

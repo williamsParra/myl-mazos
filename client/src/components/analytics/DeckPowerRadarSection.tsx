@@ -286,11 +286,11 @@ export function DeckPowerRadarSection({
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4F4F6]">
               <Award className="h-4 w-4 text-[#E5A93B]" />
               Nivel de Poder del Mazo (calibrado por edición)
             </h3>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
               Evaluado sobre {totalScoredCopies} cartas no-Oro básico
               {primaryEditionName ? ` · Base: ${primaryEditionName}` : ""}
               {primaryRaceName ? ` (${primaryRaceName})` : ""}
@@ -338,7 +338,7 @@ export function DeckPowerRadarSection({
             {bands.map((band) => (
               <span key={band.id} className="inline-flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-full ${band.barClass}`} />
-                <span className="text-slate-400">
+                <span className="text-[#A1A1AA]">
                   {band.label} ({band.range}):
                 </span>
                 <strong className={`font-mono tabular-nums ${band.textClass}`}>
@@ -378,8 +378,8 @@ export function DeckPowerRadarSection({
                       ) : null}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-slate-100">{card.name}</p>
-                      <p className="font-mono text-[10px] text-slate-400">
+                      <p className="truncate text-xs font-semibold text-[#F4F4F6]">{card.name}</p>
+                      <p className="font-mono text-[10px] text-[#A1A1AA]">
                         ×{quantity} · {card.typeName}
                         {card.cost !== null ? ` · C:${card.cost}` : ""}
                       </p>
@@ -432,8 +432,8 @@ export function DeckPowerRadarSection({
                         ) : null}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-slate-100">{card.name}</p>
-                        <p className="font-mono text-[10px] text-slate-400">
+                        <p className="truncate text-xs font-semibold text-[#F4F4F6]">{card.name}</p>
+                        <p className="font-mono text-[10px] text-[#A1A1AA]">
                           ×{quantity} · {card.typeName}
                           {card.cost !== null ? ` · C:${card.cost}` : ""}
                         </p>
@@ -462,19 +462,19 @@ export function DeckPowerRadarSection({
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+              <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4F4F6]">
                 <Sparkles className="h-4 w-4 text-[#E5A93B]" />
                 Radar de Cartas Top Faltantes
               </h3>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
                 Cartas mejor rankeadas de{" "}
-                <strong className="text-slate-200">
+                <strong className="text-[#F4F4F6]">
                   {primaryEditionName ?? "tu edición"}
                 </strong>
                 {primaryRaceName ? (
                   <>
                     {" "}
-                    para <strong className="text-slate-200">{primaryRaceName}</strong>
+                    para <strong className="text-[#F4F4F6]">{primaryRaceName}</strong>
                   </>
                 ) : null}{" "}
                 que aún no llevas en este mazo.
@@ -517,7 +517,7 @@ export function DeckPowerRadarSection({
               ))}
             </div>
           ) : activeRadarCards.length === 0 ? (
-            <div className="mt-3 rounded-md border border-dashed border-[#23232A] bg-[#0B0B0D] p-5 text-center text-xs text-slate-400">
+            <div className="mt-3 rounded-md border border-dashed border-[#23232A] bg-[#0B0B0D] p-5 text-center text-xs text-[#A1A1AA]">
               {radarTab === "allies" && !primaryRaceSlug
                 ? "Agrega Aliados de una raza para ver los Aliados Top recomendados de tu edición."
                 : "Ya llevas las cartas mejor rankeadas de esta categoría."}
@@ -550,11 +550,11 @@ export function DeckPowerRadarSection({
                       <button
                         type="button"
                         onClick={() => onInspectCard(card)}
-                        className="block w-full truncate text-left text-xs font-semibold text-slate-100 hover:text-[#E5A93B]"
+                        className="block w-full truncate text-left text-xs font-semibold text-[#F4F4F6] hover:text-[#E5A93B]"
                       >
                         {card.name}
                       </button>
-                      <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                      <p className="mt-0.5 font-mono text-[10px] text-[#A1A1AA]">
                         {card.typeName}
                         {card.cost !== null ? ` · C:${card.cost}` : ""}
                         {card.damage !== null ? ` · F:${card.damage}` : ""}

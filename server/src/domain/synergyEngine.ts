@@ -52,9 +52,10 @@ export function getEffectivePowerScore(card: CardDTO, sem?: CardSemantics): numb
 
 function getPowerQualityMultiplier(powerScore: number): number {
   if (powerScore >= 75) return 1.12;
-  if (powerScore >= 55) return 1.0;
-  if (powerScore >= 35) return 0.86;
-  return 0.58;
+  if (powerScore >= 60) return 1.0;
+  if (powerScore >= 48) return 0.85;
+  if (powerScore >= 36) return 0.62;
+  return 0.4;
 }
 
 export function ensureCardSemantics(card: CardDTO): CardSemantics {
@@ -227,6 +228,17 @@ function hasSelfDestructSideEffect(sem: CardSemantics): AtomicSideEffect | null 
   return null;
 }
 
+function hasSelfExileEndTurnSideEffect(sem: CardSemantics): boolean {
+  for (const ab of sem.abilities ?? []) {
+    for (const se of ab.sideEffects) {
+      if (se.appliesTo === "self" && se.kind === "forced_exile_end_turn") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function isEphemeralAlly(sem: CardSemantics): boolean {
   for (const ab of sem.abilities ?? []) {
     for (const se of ab.sideEffects) {
@@ -261,16 +273,6 @@ function affectsOpponentBlocker(card: CardDTO): boolean {
 function isBlockerOnlyBuff(card: CardDTO): boolean {
   const norm = normalizeCardName(card.ability);
   return /\bdeclarad[oa]s?\s+bloqueador(?:es)?\b/.test(norm) && !/\batacante\b/.test(norm);
-}
-
-function rescuesFromEndTurnExile(enabler: CardDTO, attackerSem: CardSemantics): boolean {
-  const selfExilesEndTurn = (attackerSem.abilities ?? []).some((ab) =>
-    ab.sideEffects.some((se) => se.appliesTo === "self" && se.kind === "forced_exile_end_turn"),
-  );
-  if (!selfExilesEndTurn) return false;
-  const norm = normalizeCardName(enabler.ability);
-  // Ej. Torre de Campaña: "Después de atacar, este aliado es barajado en el Mazo Castillo" -> salva a Dragón Demonio del destierro en Fase Final
-  return /\bdespues\s+de\s+atacar\b[^.]*?\bbarajad[oa]\b/.test(norm);
 }
 
 function isMinorFlatBuff(card: CardDTO): boolean {
@@ -554,6 +556,7 @@ export function evaluateCardPair(
     if (!hit) return null;
 
     const targetSelfDestructs = hasSelfDestructSideEffect(targetSem) !== null;
+    const targetSelfExiles = hasSelfExileEndTurnSideEffect(targetSem);
     const reanDestroysAtEnd = hit.ability.sideEffects.some(
       (se) => se.appliesTo === "affected_target" && se.kind === "forced_destroy_end_turn",
     );
@@ -570,6 +573,18 @@ export function evaluateCardPair(
 
     if (!targetSelfDestructs && !hasOnAttack && !hasEtb && !isUnblockable && !highStrengthRatio) {
       return null;
+    }
+
+    // Si el aliado se auto-destierra al final del turno (ej. Dragón Demonio), NO forma un
+    // "Ciclo Auto-Alimentado" con el Cementerio (al jugarse normalmente va al Destierro).
+    // Solo aporta una reanimación puntual si llegó al Cementerio (descarte/destrucción).
+    if (targetSelfExiles) {
+      return {
+        points: 34,
+        category: "Tutor / Reanimación",
+        signals: ["bounce_or_reanimate_ally", "graveyard_payoff"],
+        explanation: `Si ${target.name} llega al Cementerio (por descarte o destrucción), ${reanimator.name} puede revivirlo gratis${hit.effect.entersAttacking ? " directo a Línea de Ataque" : ""} (Fuerza ${target.damage ?? 0}); ten en cuenta que al jugarse normalmente se destierra en Fase Final.`,
+      };
     }
 
     let pts = 44;
@@ -641,16 +656,16 @@ export function evaluateCardPair(
       return null;
     }
 
-    // Para aliados efímeros que se van al final del turno (ej. Dragón Demonio), descartar evasión cara (coste >= 3 como Ballesta Franca o Cruzadas),
-    // EXCEPTO si además salva al aliado del destierro en Fase Final (ej. Torre de Campaña baraja después de atacar)
-    const rescuesExile = rescuesFromEndTurnExile(enabler, attackerSem);
-    if (
-      isEphemeralAlly(attackerSem) &&
-      !rescuesExile &&
-      (enabler.typeSlug === "arma" || enabler.typeSlug === "talisman") &&
-      (enabler.cost ?? 0) >= 3
-    ) {
-      return null;
+    // Para aliados efímeros que se auto-destierran o mueren en Fase Final (ej. Dragón Demonio):
+    // NUNCA sugerir Armas de coste >= 1 (se pierden al final del turno -> 2x1 en contra, ej. Caballo Ligero / Torre de Campaña)
+    // ni Talismanes caros (coste >= 3). Priorizar Oros reutilizables (Tesoro de Mowa) o Talismanes baratos (Hechizo de Niebla).
+    if (isEphemeralAlly(attackerSem)) {
+      if (enabler.typeSlug === "arma" && (enabler.cost ?? 0) >= 1) {
+        return null;
+      }
+      if (enabler.typeSlug === "talisman" && (enabler.cost ?? 0) >= 3) {
+        return null;
+      }
     }
 
     const attackEngineAbility = (attackerSem.abilities ?? []).find(
@@ -688,14 +703,12 @@ export function evaluateCardPair(
 
     // Si no es motor de ataque pero tiene alta fuerza (≥ 5), sigue siendo un buen combo de Combate y Evasión (ej. Dragón Demonio / Vouivre)
     if ((attacker.damage ?? 0) >= 5) {
-      const rescueNote = rescuesExile
-        ? " y además lo baraja después de atacar evitando que sea desterrado en Fase Final"
-        : "";
+      const reusableBonus = enabler.typeSlug === "oro" ? 14 : (enabler.cost ?? 3) <= 1 ? 8 : 0;
       return {
-        points: 32 + (rescuesExile ? 12 : 0),
+        points: 34 + reusableBonus,
         category: "Combate y Evasión",
         signals: ["combat_evasion_or_haste", "combat_buff_or_attack_trigger"],
-        explanation: `${enabler.name} otorga Imbloqueable a ${attacker.name} (Fuerza ${attacker.damage}) para conectar daño directo al Mazo Castillo rival${rescueNote}.`,
+        explanation: `${enabler.name} otorga Imbloqueable a ${attacker.name} (Fuerza ${attacker.damage}) para conectar daño directo al Mazo Castillo rival.`,
       };
     }
 
@@ -1036,14 +1049,22 @@ export function evaluateCardPair(
     if (isBlockerOnlyBuff(buffCard)) return null;
     if (buffCard.typeSlug === "talisman" && isImmuneToTalismans(allyCard)) return null;
 
-    // Un buff menor de +1 genérico (ej. Tótem del Lobo) no es sinergia destacada con finishers caros (coste >= 5 como Lady Calvaur)
-    if (isMinorFlatBuff(buffCard) && (allyCard.cost ?? 0) >= 5) return null;
+    // Un buff menor de +1 genérico (ej. Tótem del Lobo) no es sinergia destacada con finishers caros ni aliados efímeros/Únicos
+    if (isMinorFlatBuff(buffCard) && ((allyCard.cost ?? 0) >= 5 || isEphemeralAlly(allySem) || allyCard.isUnique)) {
+      return null;
+    }
 
     // Aliados efímeros que mueren/se destierran en Fase Final (Dragón Demonio, Orium):
-    // descartar armas caras (coste >= 3) o diseñadas para valor sostenido/permanente (Escudo del Lago, Alabarda)
+    // descartar cualquier Arma de coste >= 1 (se pierde junto al aliado), Tótems de buff genérico y armas permanentes.
     if (isEphemeralAlly(allySem)) {
-      if (buffCard.typeSlug === "arma" && (buffCard.cost ?? 0) >= 3) return null;
+      if (buffCard.typeSlug === "arma" && (buffCard.cost ?? 0) >= 1) return null;
+      if (buffCard.typeSlug === "totem") return null;
       if (isSustainedOrPermanentWeapon(buffCard, buffSem)) return null;
+    }
+
+    // Cartas Únicas (1 copia en mazo de 50): no sugerir Armas o Tótems de buff genérico de nicho
+    if (allyCard.isUnique && (buffCard.typeSlug === "arma" || buffCard.typeSlug === "totem")) {
+      return null;
     }
 
     if (
@@ -1209,16 +1230,29 @@ export function exploreCombosForCard(
 
     const candPower = getEffectivePowerScore(cand, candSem);
     const hasSharedSubtype = getSharedSubtypes(sourceSem, candSem).length > 0;
-    // Filtrar ruido/challa evidente en recomendaciones del explorador (salvo vínculo directo de subtipo)
-    if (candPower < 30 && !hasSharedSubtype) continue;
+    // Piso anti-challa competitivo en el Explorador de Combos (salvo vínculo directo de subtipo)
+    if (candPower < 45 && !hasSharedSubtype) continue;
 
     const evalRes = evaluateCardPair(sourceCard, sourceSem, cand, candSem);
     if (!evalRes) continue;
+
+    // Asimetría de carta Única / Efímera: no mostrar soportes genéricos mediocres (Armas/Tótems o Combate/Soporte de bajo poder)
+    const isGenericCombatOrSupport =
+      evalRes.category === "Combate y Evasión" || evalRes.category === "Soporte Especializado";
+    if (
+      (sourceCard.isUnique || isEphemeralAlly(sourceSem)) &&
+      isGenericCombatOrSupport &&
+      candPower < 58 &&
+      !hasSharedSubtype
+    ) {
+      continue;
+    }
 
     const adjustedScore = Math.min(
       99,
       Math.round(evalRes.score * getPowerQualityMultiplier(candPower)),
     );
+    if (adjustedScore < 28) continue;
 
     matches.push({
       partner: cand,

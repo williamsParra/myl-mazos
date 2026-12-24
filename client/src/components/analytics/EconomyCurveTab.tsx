@@ -91,13 +91,13 @@ export function EconomyCurveTab({
         {/* Curva de Coste */}
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
               Curva de Coste (No-Oro)
             </div>
-            <div className="text-xs text-slate-400">
-              Media <strong className="text-slate-100">{economy.averageCostNonGold.toFixed(2)}</strong> · Mediana{" "}
-              <strong className="text-slate-100">{economy.medianCostNonGold}</strong>
+            <div className="text-xs text-[#A1A1AA]">
+              Media <strong className="text-[#F4F4F6]">{economy.averageCostNonGold.toFixed(2)}</strong> · Mediana{" "}
+              <strong className="text-[#F4F4F6]">{economy.medianCostNonGold}</strong>
             </div>
           </div>
 
@@ -109,7 +109,7 @@ export function EconomyCurveTab({
               const otherPct = row.total > 0 ? ((row.arma + row.totem) / row.total) * 100 : 0;
               return (
                 <div key={row.cost} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="text-[11px] font-mono font-semibold text-slate-200">
+                  <span className="text-[11px] font-mono font-semibold text-[#F4F4F6]">
                     {row.total}
                   </span>
                   <div className="flex h-32 w-full items-end justify-center">
@@ -129,13 +129,13 @@ export function EconomyCurveTab({
                       )}
                     </div>
                   </div>
-                  <span className="text-xs font-mono text-slate-400">{row.label}</span>
+                  <span className="text-xs font-mono text-[#A1A1AA]">{row.label}</span>
                 </div>
               );
             })}
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-400">
+          <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#A1A1AA]">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-sky-400/90" /> Aliados
             </span>
@@ -151,11 +151,11 @@ export function EconomyCurveTab({
         {/* Distribución de oros en mano inicial de 8 */}
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               <Coins className="h-3.5 w-3.5 text-amber-400" />
               Oros en Mano Inicial de 8 (Hipergeométrica Exacta)
             </div>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-[#A1A1AA]">
               {economy.goldCopiesInLibrary} oros / {librarySize} cartas
             </span>
           </div>
@@ -163,15 +163,15 @@ export function EconomyCurveTab({
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md border border-rose-500/30 bg-rose-950/25 p-2">
               <div className="text-base font-bold text-rose-300">{pct(economy.openingHand.pScrew)}</div>
-              <div className="text-[10px] text-slate-400">Screw (0–1 oro)</div>
+              <div className="text-[10px] text-[#A1A1AA]">Screw (0–1 oro)</div>
             </div>
             <div className="rounded-md border border-emerald-500/30 bg-emerald-950/25 p-2">
               <div className="text-base font-bold text-emerald-300">{pct(economy.openingHand.pIdeal)}</div>
-              <div className="text-[10px] text-slate-400">Ideal (2–4 oros)</div>
+              <div className="text-[10px] text-[#A1A1AA]">Ideal (2–4 oros)</div>
             </div>
             <div className="rounded-md border border-amber-500/30 bg-amber-950/25 p-2">
               <div className="text-base font-bold text-amber-300">{pct(economy.openingHand.pFlood)}</div>
-              <div className="text-[10px] text-slate-400">Flood (5+ oros)</div>
+              <div className="text-[10px] text-[#A1A1AA]">Flood (5+ oros)</div>
             </div>
           </div>
 
@@ -188,11 +188,11 @@ export function EconomyCurveTab({
                       : "bg-amber-400/80";
                 return (
                   <div key={d.gold} className="flex items-center gap-2 text-xs">
-                    <span className="w-14 font-mono text-slate-300">{d.gold} oros</span>
+                    <span className="w-14 font-mono text-[#D4D4D8]">{d.gold} oros</span>
                     <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#222228]">
                       <div className={`h-full rounded-full ${color}`} style={{ width: `${barW}%` }} />
                     </div>
-                    <span className="w-12 text-right font-mono text-slate-200">
+                    <span className="w-12 text-right font-mono text-[#F4F4F6]">
                       {pct(d.probability)}
                     </span>
                   </div>
@@ -204,16 +204,16 @@ export function EconomyCurveTab({
 
       {/* Tabla de Oro Esperado y Aliado Jugable por Turno (DP exacto) */}
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
-        <h3 className="text-sm font-semibold text-slate-100">
+        <h3 className="text-sm font-semibold text-[#F4F4F6]">
           Curva de Oro en Juego por Turno (Programación Dinámica Exacta)
         </h3>
-        <p className="mt-0.5 text-xs text-slate-400">
+        <p className="mt-0.5 text-xs text-[#A1A1AA]">
           Modela Oro Inicial + tope de 1 oro bajado por fase de vigilia + robos de fase final ({onThePlay ? "empezando primero" : "empezando segundo"}).
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-[#A1A1AA]">
                 <th className="py-2 pr-3">Turno</th>
                 <th className="py-2 pr-3 text-right">Cartas vistas</th>
                 <th className="py-2 pr-3 text-right">Oro esperado</th>
@@ -231,15 +231,15 @@ export function EconomyCurveTab({
                 const pAlly = combat.pPlayableAllyByTurn[row.turn - 1]?.probability ?? 0;
                 return (
                   <tr key={row.turn} className="hover:bg-[#19191E]/60">
-                    <td className="py-2 pr-3 font-semibold text-slate-200">T{row.turn}</td>
-                    <td className="py-2 pr-3 text-right text-slate-400">{row.cardsSeen}</td>
+                    <td className="py-2 pr-3 font-semibold text-[#F4F4F6]">T{row.turn}</td>
+                    <td className="py-2 pr-3 text-right text-[#A1A1AA]">{row.cardsSeen}</td>
                     <td className="py-2 pr-3 text-right font-semibold text-amber-300">
                       {row.expectedGoldInPlay.toFixed(2)}
                     </td>
-                    <td className="py-2 pr-3 text-right text-slate-200">{pct(pGold(2))}</td>
-                    <td className="py-2 pr-3 text-right text-slate-200">{pct(pGold(3))}</td>
-                    <td className="py-2 pr-3 text-right text-slate-200">{pct(pGold(4))}</td>
-                    <td className="py-2 pr-3 text-right text-slate-200">{pct(pGold(5))}</td>
+                    <td className="py-2 pr-3 text-right text-[#F4F4F6]">{pct(pGold(2))}</td>
+                    <td className="py-2 pr-3 text-right text-[#F4F4F6]">{pct(pGold(3))}</td>
+                    <td className="py-2 pr-3 text-right text-[#F4F4F6]">{pct(pGold(4))}</td>
+                    <td className="py-2 pr-3 text-right text-[#F4F4F6]">{pct(pGold(5))}</td>
                     <td className="py-2 text-right font-semibold text-sky-300">{pct(pAlly)}</td>
                   </tr>
                 );
@@ -253,10 +253,10 @@ export function EconomyCurveTab({
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-100">
+            <h3 className="text-sm font-semibold text-[#F4F4F6]">
               Probabilidad de Jugar Cada Carta a Tiempo (On-Curve)
             </h3>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
               Cartas marcadas en rojo tienen menos de 50% de probabilidad de pagarse incluso 2 turnos después de su turno mínimo.
             </p>
           </div>
@@ -271,7 +271,7 @@ export function EconomyCurveTab({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-[#A1A1AA]">
                 <th className="py-2 pr-3">Carta</th>
                 <th className="py-2 pr-3 text-right">Coste</th>
                 <th className="py-2 pr-3 text-right">Turno mín.</th>
@@ -292,7 +292,7 @@ export function EconomyCurveTab({
                       <button
                         type="button"
                         onClick={() => onSelectCardById(row.card.cardId)}
-                        className="font-medium text-slate-100 hover:text-amber-300"
+                        className="font-medium text-[#F4F4F6] hover:text-amber-300"
                       >
                         {row.card.quantity}× {row.card.name}
                       </button>
@@ -300,7 +300,7 @@ export function EconomyCurveTab({
                     <td className="py-2 pr-3 text-right font-mono text-amber-300">
                       {row.card.cost ?? 0}
                     </td>
-                    <td className="py-2 pr-3 text-right font-mono text-slate-400">
+                    <td className="py-2 pr-3 text-right font-mono text-[#A1A1AA]">
                       T{row.earliestTurn}
                     </td>
                     <td
@@ -316,12 +316,12 @@ export function EconomyCurveTab({
                     </td>
                     <td
                       className={`py-2 pr-3 text-right font-mono font-semibold ${
-                        isRisk ? "text-rose-300" : "text-slate-200"
+                        isRisk ? "text-rose-300" : "text-[#F4F4F6]"
                       }`}
                     >
                       {pct(row.pOnCurvePlus2)}
                     </td>
-                    <td className="py-2 text-right font-mono text-slate-300">
+                    <td className="py-2 text-right font-mono text-[#D4D4D8]">
                       {pct(row.pCastOnCurveWithCard)}
                     </td>
                   </tr>
@@ -338,29 +338,29 @@ export function EconomyCurveTab({
           <div className="flex items-center gap-2">
             <Calculator className="h-4 w-4 text-amber-400" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h3 className="text-sm font-semibold text-[#F4F4F6]">
                 Calculadora Hipergeométrica Personalizada
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#A1A1AA]">
                 Selecciona un grupo de cartas (p. ej. tus removal o tus Dracos) y consulta la probabilidad exacta de robarlas antes del turno elegido.
               </p>
             </div>
           </div>
           <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-right">
             <div className="text-2xl font-bold font-mono text-amber-300">{pct(calcProb)}</div>
-            <div className="text-[11px] text-slate-300">
+            <div className="text-[11px] text-[#D4D4D8]">
               P(≥{minCopies} de {selectedCopies} copias en {cardsSeenCalc} cartas vistas)
             </div>
           </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-          <label className="flex items-center gap-2 text-slate-300">
+          <label className="flex items-center gap-2 text-[#D4D4D8]">
             Turno:
             <select
               value={targetTurn}
               onChange={(e) => setTargetTurn(Number(e.target.value))}
-              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-slate-100"
+              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-[#F4F4F6]"
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((t) => (
                 <option key={t} value={t}>
@@ -369,12 +369,12 @@ export function EconomyCurveTab({
               ))}
             </select>
           </label>
-          <label className="flex items-center gap-2 text-slate-300">
+          <label className="flex items-center gap-2 text-[#D4D4D8]">
             Al menos:
             <select
               value={minCopies}
               onChange={(e) => setMinCopies(Number(e.target.value))}
-              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-slate-100"
+              className="rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 py-1 text-[#F4F4F6]"
             >
               {[1, 2, 3, 4].map((k) => (
                 <option key={k} value={k}>
@@ -387,7 +387,7 @@ export function EconomyCurveTab({
             <button
               type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="text-xs text-slate-400 underline hover:text-slate-200"
+              className="text-xs text-[#A1A1AA] underline hover:text-[#F4F4F6]"
             >
               Limpiar selección ({selectedCopies} copias)
             </button>
@@ -405,7 +405,7 @@ export function EconomyCurveTab({
                 className={`rounded-md border px-2 py-1 text-[11px] transition ${
                   active
                     ? "border-amber-400 bg-amber-500/20 font-semibold text-amber-200"
-                    : "border-[#23232A] bg-[#0B0B0D] text-slate-300 hover:border-slate-600"
+                    : "border-[#23232A] bg-[#0B0B0D] text-[#D4D4D8] hover:border-[#34343E]"
                 }`}
               >
                 {e.quantity}× {e.card.name}

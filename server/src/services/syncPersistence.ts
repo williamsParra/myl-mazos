@@ -174,7 +174,7 @@ export async function persistSyncedCatalogToDb(
            cost, damage, ability, flavour,
            keywords_mask, is_unique, is_basic_gold, is_rework, is_oro_inicial,
            ban_status, ban_limit, subtypes, source_tag, printings,
-           max_copies, image_url, raw_json, semantics, updated_at
+           max_copies, image_url, raw_json, semantics, power_score, updated_at
          )
          VALUES (
            $1, $2, $3, $4, $5,
@@ -182,7 +182,7 @@ export async function persistSyncedCatalogToDb(
            $10, $11, $12, $13,
            $14, $15, $16, $17, $18,
            $19, $20, $21, $22, $23::jsonb,
-           $24, $25, $26::jsonb, $27::jsonb, NOW()
+           $24, $25, $26::jsonb, $27::jsonb, $28, NOW()
          )
          ON CONFLICT (id) DO UPDATE SET
            edid = EXCLUDED.edid,
@@ -211,6 +211,7 @@ export async function persistSyncedCatalogToDb(
            image_url = EXCLUDED.image_url,
            raw_json = EXCLUDED.raw_json,
            semantics = EXCLUDED.semantics,
+           power_score = EXCLUDED.power_score,
            updated_at = NOW()`,
         [
           card.id,
@@ -240,6 +241,7 @@ export async function persistSyncedCatalogToDb(
           card.imageUrl,
           JSON.stringify(card.rawJson),
           JSON.stringify(card.semantics ?? {}),
+          Math.max(0, Math.min(100, Math.round(card.powerScore ?? 50))),
         ],
       );
 
@@ -281,6 +283,8 @@ export async function persistSyncedCatalogToDb(
     if (remapPairs.length > 0) {
       const oldIds = remapPairs.map((p) => p.oldId);
       const newIds = remapPairs.map((p) => p.newId);
+
+      // 1. Remapear deck_cards sin perder cantidades ni variantes
       await client.query(
         `WITH mapping AS (
            SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
@@ -304,6 +308,137 @@ export async function persistSyncedCatalogToDb(
            quantity = LEAST($3::int, deck_cards.quantity + EXCLUDED.quantity),
            variant_id = COALESCE(deck_cards.variant_id, EXCLUDED.variant_id)`,
         [oldIds, newIds, PRIMER_BLOQUE_DECK_SIZE],
+      );
+
+      // 2. Remapear deck_maybeboard_cards antes de borrar cartas obsoletas (evita ON DELETE CASCADE)
+      await client.query(
+        `WITH mapping AS (
+           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
+         ),
+         deleted AS (
+           DELETE FROM deck_maybeboard_cards mb
+           USING mapping m
+           WHERE mb.card_id = m.old_id
+           RETURNING mb.deck_id, m.new_id AS card_id, mb.quantity, mb.variant_id, mb.added_at
+         ),
+         remapped AS (
+           SELECT d.deck_id, d.card_id, SUM(d.quantity)::int AS qty, MAX(d.variant_id) AS variant_id, MIN(d.added_at) AS added_at
+           FROM deleted d
+           GROUP BY d.deck_id, d.card_id
+         )
+         INSERT INTO deck_maybeboard_cards (deck_id, card_id, quantity, variant_id, added_at)
+         SELECT r.deck_id, r.card_id, LEAST($3::int, GREATEST(1, r.qty)), r.variant_id, r.added_at
+         FROM remapped r
+         ON CONFLICT (deck_id, card_id)
+         DO UPDATE SET
+           quantity = LEAST($3::int, deck_maybeboard_cards.quantity + EXCLUDED.quantity),
+           variant_id = COALESCE(deck_maybeboard_cards.variant_id, EXCLUDED.variant_id)`,
+        [oldIds, newIds, PRIMER_BLOQUE_DECK_SIZE],
+      );
+
+      // 3. Remapear inventory_items (sumando stock/venta y preservando precio/nota/condición)
+      await client.query(
+        `WITH mapping AS (
+           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
+         ),
+         deleted AS (
+           DELETE FROM inventory_items ii
+           USING mapping m
+           WHERE ii.card_id = m.old_id
+           RETURNING m.new_id AS card_id, ii.owned_qty, ii.for_sale_qty, ii.unit_price_clp,
+                     ii.condition, ii.note, ii.variant_id, ii.created_at, ii.updated_at
+         ),
+         remapped AS (
+           SELECT
+             d.card_id,
+             LEAST(999, SUM(d.owned_qty)::int) AS owned_qty,
+             LEAST(999, SUM(d.for_sale_qty)::int) AS for_sale_qty,
+             MAX(d.unit_price_clp) AS unit_price_clp,
+             (ARRAY_AGG(d.condition ORDER BY d.updated_at DESC))[1] AS condition,
+             COALESCE(NULLIF(STRING_AGG(NULLIF(d.note, ''), ' | '), ''), '') AS note,
+             MAX(d.variant_id) AS variant_id,
+             MIN(d.created_at) AS created_at,
+             MAX(d.updated_at) AS updated_at
+           FROM deleted d
+           GROUP BY d.card_id
+         )
+         INSERT INTO inventory_items (
+           card_id, owned_qty, for_sale_qty, unit_price_clp, condition, note, variant_id, created_at, updated_at
+         )
+         SELECT
+           r.card_id,
+           r.owned_qty,
+           LEAST(r.for_sale_qty, r.owned_qty),
+           r.unit_price_clp,
+           r.condition,
+           r.note,
+           r.variant_id,
+           r.created_at,
+           r.updated_at
+         FROM remapped r
+         ON CONFLICT (card_id)
+         DO UPDATE SET
+           owned_qty = LEAST(999, inventory_items.owned_qty + EXCLUDED.owned_qty),
+           for_sale_qty = LEAST(
+             LEAST(999, inventory_items.owned_qty + EXCLUDED.owned_qty),
+             inventory_items.for_sale_qty + EXCLUDED.for_sale_qty
+           ),
+           unit_price_clp = COALESCE(inventory_items.unit_price_clp, EXCLUDED.unit_price_clp),
+           note = CASE
+             WHEN inventory_items.note = '' THEN EXCLUDED.note
+             WHEN EXCLUDED.note = '' THEN inventory_items.note
+             ELSE inventory_items.note || ' | ' || EXCLUDED.note
+           END,
+           variant_id = COALESCE(inventory_items.variant_id, EXCLUDED.variant_id),
+           updated_at = NOW()`,
+        [oldIds, newIds],
+      );
+
+      // 4. Remapear combo_feedback (card_a_id y card_b_id)
+      await client.query(
+        `WITH mapping AS (
+           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
+         )
+         UPDATE combo_feedback cf
+         SET card_a_id = m.new_id
+         FROM mapping m
+         WHERE cf.card_a_id = m.old_id`,
+        [oldIds, newIds],
+      );
+      await client.query(
+        `WITH mapping AS (
+           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
+         )
+         UPDATE combo_feedback cf
+         SET card_b_id = m.new_id
+         FROM mapping m
+         WHERE cf.card_b_id = m.old_id`,
+        [oldIds, newIds],
+      );
+
+      // 5. Remapear cardId dentro de deck_snapshots.cards_json
+      await client.query(
+        `WITH mapping AS (
+           SELECT old_id, new_id FROM unnest($1::int[], $2::int[]) AS m(old_id, new_id)
+         )
+         UPDATE deck_snapshots ds
+         SET cards_json = COALESCE(
+           (
+             SELECT jsonb_agg(
+               CASE
+                 WHEN m.new_id IS NOT NULL
+                   THEN jsonb_set(elem, '{cardId}', to_jsonb(m.new_id))
+                 ELSE elem
+               END
+             )
+             FROM jsonb_array_elements(ds.cards_json) AS elem
+             LEFT JOIN mapping m
+               ON (elem->>'cardId') ~ '^\\d+$' AND (elem->>'cardId')::int = m.old_id
+           ),
+           '[]'::jsonb
+         )
+         WHERE jsonb_typeof(ds.cards_json) = 'array'`,
+        [oldIds, newIds],
       );
     }
 

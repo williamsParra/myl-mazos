@@ -103,31 +103,31 @@ function DiagnosticCard({
     <div className={`rounded-md border p-3.5 ${s.border}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-slate-200" />
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#F4F4F6]" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${s.badge}`}>
                 {s.label}
               </span>
-              <span className="text-[11px] uppercase tracking-wider text-slate-400">
+              <span className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
                 {item.category}
               </span>
             </div>
-            <h4 className="mt-1 text-sm font-semibold text-slate-100">{item.title}</h4>
+            <h4 className="mt-1 text-sm font-semibold text-[#F4F4F6]">{item.title}</h4>
           </div>
         </div>
         {item.metric && (
           <div className="shrink-0 rounded-lg border border-[#34343E] bg-[#121215] px-2.5 py-1 text-right">
-            <div className="text-sm font-bold text-slate-100">
-              {item.metric.value} <span className="text-xs font-normal text-slate-400">{item.metric.unit}</span>
+            <div className="text-sm font-bold text-[#F4F4F6]">
+              {item.metric.value} <span className="text-xs font-normal text-[#A1A1AA]">{item.metric.unit}</span>
             </div>
-            <div className="text-[10px] text-slate-400">Obj: {item.metric.benchmark}</div>
+            <div className="text-[10px] text-[#A1A1AA]">Obj: {item.metric.benchmark}</div>
           </div>
         )}
       </div>
 
-      <p className="mt-2 text-xs leading-relaxed text-slate-300">{item.detail}</p>
-      <p className="mt-1.5 text-[11px] italic text-slate-400">Regla / Base: {item.rule}</p>
+      <p className="mt-2 text-xs leading-relaxed text-[#D4D4D8]">{item.detail}</p>
+      <p className="mt-1.5 text-[11px] italic text-[#A1A1AA]">Regla / Base: {item.rule}</p>
 
       {item.cards.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -136,7 +136,7 @@ function DiagnosticCard({
               key={c.cardId}
               type="button"
               onClick={() => onSelectCardById(c.cardId)}
-              className="rounded-md border border-[#34343E] bg-[#19191E] px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
+              className="rounded-md border border-[#34343E] bg-[#19191E] px-2 py-0.5 text-[11px] text-[#F4F4F6] transition hover:border-amber-400/60 hover:text-amber-200"
             >
               {c.quantity}× {c.name}
               {c.cost !== null ? ` (${c.cost})` : ""}
@@ -166,7 +166,7 @@ export function AnalyticsOverviewTab({
     { label: "Oros", value: byTypeMap.get("oro")?.copies ?? 0, sub: `${composition.gold.oroInicial} inicial · ${composition.gold.withAbility} hab.`, tone: "text-amber-300" },
     { label: "Aliados", value: byTypeMap.get("aliado")?.copies ?? 0, sub: `Fuerza media ${combat.averageStrength}`, tone: "text-sky-300" },
     { label: "Talismanes", value: byTypeMap.get("talisman")?.copies ?? 0, sub: `${pct(composition.responseShare, 0)} en respuesta`, tone: "text-violet-300" },
-    { label: "Armas / Tótems", value: `${byTypeMap.get("arma")?.copies ?? 0} / ${byTypeMap.get("totem")?.copies ?? 0}`, sub: "Soporte y equipo", tone: "text-slate-200" },
+    { label: "Armas / Tótems", value: `${byTypeMap.get("arma")?.copies ?? 0} / ${byTypeMap.get("totem")?.copies ?? 0}`, sub: "Soporte y equipo", tone: "text-[#F4F4F6]" },
     { label: "Destrucción", value: composition.interaction.destroy_opponent.copies, sub: `${pct(composition.interaction.destroy_opponent.pInOpeningHand, 0)} mano inicial`, tone: "text-rose-300" },
     { label: "Destierro", value: composition.interaction.exile_opponent.copies, sub: `${pct(composition.interaction.exile_opponent.pInOpeningHand, 0)} mano inicial`, tone: "text-fuchsia-300" },
     { label: "Barajar / Devolver", value: composition.interaction.shuffle_or_bounce_opponent.copies, sub: `${pct(composition.interaction.shuffle_or_bounce_opponent.pInOpeningHand, 0)} mano inicial`, tone: "text-cyan-300" },
@@ -193,14 +193,14 @@ export function AnalyticsOverviewTab({
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
               <Shield className="h-4 w-4 text-amber-400" />
               Balance Matemático del Mazo
             </div>
-            <h3 className="mt-1 text-lg font-bold text-slate-100">
+            <h3 className="mt-1 text-lg font-bold text-[#F4F4F6]">
               {balance.passed} de {balance.items.length} parámetros en rango óptimo ({passRatio}%)
             </h3>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-[#A1A1AA]">
               {report.deck.totalCards} cartas · {report.deck.primaryRace ?? "Sin raza dominante"} ·{" "}
               {report.deck.editions.join(", ") || "Sin edición"}
               {simulation ? ` · Simulación ${simulation.games.toLocaleString("es-CL")} partidas` : ""}
@@ -220,7 +220,7 @@ export function AnalyticsOverviewTab({
         </div>
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#222228]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 transition-all"
+            className="h-full rounded-full bg-[#E5A93B] transition-[width] duration-150"
             style={{ width: `${passRatio}%` }}
           />
         </div>
@@ -228,7 +228,7 @@ export function AnalyticsOverviewTab({
 
       {/* Grid de 12 KPIs reales */}
       <div>
-        <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
           <Swords className="h-3.5 w-3.5 text-amber-400" />
           Radiografía Numérica (Conteos Reales y Probabilidad en Mano de 8)
         </div>
@@ -238,9 +238,9 @@ export function AnalyticsOverviewTab({
               key={k.label}
               className="rounded-md border border-[#23232A] bg-[#121215] p-3"
             >
-              <div className="text-[11px] font-medium text-slate-400">{k.label}</div>
+              <div className="text-[11px] font-medium text-[#A1A1AA]">{k.label}</div>
               <div className={`mt-1 text-2xl font-bold tracking-tight ${k.tone}`}>{k.value}</div>
-              <div className="mt-0.5 text-[11px] text-slate-400">{k.sub}</div>
+              <div className="mt-0.5 text-[11px] text-[#A1A1AA]">{k.sub}</div>
             </div>
           ))}
         </div>
@@ -257,14 +257,14 @@ export function AnalyticsOverviewTab({
 
       {/* Checklist Matemático de Consistencia */}
       <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
-        <h3 className="text-sm font-semibold text-slate-100">Checklist Matemático de Consistencia</h3>
-        <p className="mt-0.5 text-xs text-slate-400">
+        <h3 className="text-sm font-semibold text-[#F4F4F6]">Checklist Matemático de Consistencia</h3>
+        <p className="mt-0.5 text-xs text-[#A1A1AA]">
           Cada parámetro se calcula con probabilidad hipergeométrica exacta, programación dinámica de oro por turno o simulación Monte Carlo.
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
+              <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-[#A1A1AA]">
                 <th className="py-2 pr-3">Métrica</th>
                 <th className="py-2 pr-3 text-right">Actual</th>
                 <th className="py-2 pr-3 text-right">Objetivo</th>
@@ -275,18 +275,18 @@ export function AnalyticsOverviewTab({
             <tbody className="divide-y divide-[#23232A]/80">
               {balance.items.map((item) => (
                 <tr key={item.id} className="hover:bg-[#19191E]/60">
-                  <td className="py-2.5 pr-3 font-medium text-slate-200">{item.label}</td>
-                  <td className="py-2.5 pr-3 text-right font-mono font-semibold text-slate-100">
+                  <td className="py-2.5 pr-3 font-medium text-[#F4F4F6]">{item.label}</td>
+                  <td className="py-2.5 pr-3 text-right font-mono font-semibold text-[#F4F4F6]">
                     {item.value}
                     {item.unit === "%" ? "%" : ` ${item.unit}`}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-slate-400">
+                  <td className="py-2.5 pr-3 text-right font-mono text-[#A1A1AA]">
                     {formatTarget(item)}
                   </td>
                   <td className="py-2.5 pr-3">
                     <StatusBadge status={item.status} />
                   </td>
-                  <td className="py-2.5 text-slate-400">{item.explanation}</td>
+                  <td className="py-2.5 text-[#A1A1AA]">{item.explanation}</td>
                 </tr>
               ))}
             </tbody>
@@ -296,7 +296,7 @@ export function AnalyticsOverviewTab({
 
       {/* Diagnósticos basados en reglas */}
       <div>
-        <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
           <Flame className="h-3.5 w-3.5 text-rose-400" />
           Diagnósticos Basados en Reglas ({sortedDiagnostics.length})
         </div>

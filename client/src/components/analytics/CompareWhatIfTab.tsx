@@ -19,7 +19,7 @@ type CompareMode = "saved" | "what-if";
 
 function formatDelta(d: ComparisonDelta): { text: string; cls: string; Icon: typeof ArrowUpRight | null } {
   if (d.delta === 0) {
-    return { text: "0", cls: "text-slate-400", Icon: null };
+    return { text: "0", cls: "text-[#A1A1AA]", Icon: null };
   }
   const sign = d.delta > 0 ? "+" : "";
   const unit = d.unit === "%" ? "%" : "";
@@ -164,7 +164,7 @@ export function CompareWhatIfTab({
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               mode === "saved"
                 ? "bg-amber-500/20 text-amber-200 border border-amber-500/40"
-                : "text-slate-400 hover:text-slate-200"
+                : "text-[#A1A1AA] hover:text-[#F4F4F6]"
             }`}
           >
             Comparar con Mazo Guardado
@@ -175,7 +175,7 @@ export function CompareWhatIfTab({
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               mode === "what-if"
                 ? "bg-amber-500/20 text-amber-200 border border-amber-500/40"
-                : "text-slate-400 hover:text-slate-200"
+                : "text-[#A1A1AA] hover:text-[#F4F4F6]"
             }`}
           >
             Simulador What-If (Ajustar Copias)
@@ -184,11 +184,11 @@ export function CompareWhatIfTab({
 
         {mode === "saved" && (
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-400">Comparar contra:</span>
+            <span className="text-[#A1A1AA]">Comparar contra:</span>
             <select
               value={selectedDeckId}
               onChange={(e) => setSelectedDeckId(e.target.value)}
-              className="rounded-lg border border-[#34343E] bg-[#0B0B0D] px-2.5 py-1.5 text-slate-100"
+              className="rounded-lg border border-[#34343E] bg-[#0B0B0D] px-2.5 py-1.5 text-[#F4F4F6]"
             >
               {savedDecks.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -205,10 +205,10 @@ export function CompareWhatIfTab({
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-semibold text-slate-100">
+              <h4 className="text-sm font-semibold text-[#F4F4F6]">
                 Ajuste Temporal What-If ({whatIfTotal} cartas)
               </h4>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#A1A1AA]">
                 Modifica copias sin tocar tu mazo guardado y recalcula el impacto matemático exacto.
               </p>
             </div>
@@ -220,7 +220,7 @@ export function CompareWhatIfTab({
                   for (const e of currentEntries) reset.set(e.card.id, e.quantity);
                   setWhatIfQty(reset);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#34343E] bg-[#222228] px-2.5 py-1.5 text-xs text-slate-300 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#34343E] bg-[#222228] px-2.5 py-1.5 text-xs text-[#D4D4D8] hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Restaurar
               </button>
@@ -248,20 +248,20 @@ export function CompareWhatIfTab({
                       : "border-[#23232A] bg-[#0B0B0D]"
                   }`}
                 >
-                  <span className="truncate pr-2 text-slate-200">{e.card.name}</span>
+                  <span className="truncate pr-2 text-[#F4F4F6]">{e.card.name}</span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => adjustWhatIf(e.card.id, -1, e.card.maxCopies || 3)}
-                      className="rounded border border-[#34343E] p-0.5 text-slate-300 hover:border-rose-400"
+                      className="rounded border border-[#34343E] p-0.5 text-[#D4D4D8] hover:border-rose-400"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="w-5 text-center font-mono font-bold text-slate-100">{cur}</span>
+                    <span className="w-5 text-center font-mono font-bold text-[#F4F4F6]">{cur}</span>
                     <button
                       type="button"
                       onClick={() => adjustWhatIf(e.card.id, 1, e.card.maxCopies || 3)}
-                      className="rounded border border-[#34343E] p-0.5 text-slate-300 hover:border-emerald-400"
+                      className="rounded border border-[#34343E] p-0.5 text-[#D4D4D8] hover:border-emerald-400"
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -280,7 +280,7 @@ export function CompareWhatIfTab({
       )}
 
       {loading && (
-        <div className="rounded-md border border-[#23232A] bg-[#121215] p-6 text-center text-xs text-slate-400">
+        <div className="rounded-md border border-[#23232A] bg-[#121215] p-6 text-center text-xs text-[#A1A1AA]">
           Calculando métricas y simulación comparativa…
         </div>
       )}
@@ -290,17 +290,17 @@ export function CompareWhatIfTab({
           {/* Tabla de deltas */}
           <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h3 className="text-sm font-semibold text-[#F4F4F6]">
                 Comparativa Directa: <span className="text-sky-300">{comparison.a.deck.name ?? "Mazo A"}</span> vs{" "}
                 <span className="text-amber-300">{comparison.b.deck.name ?? "Mazo B"}</span>
               </h3>
-              <span className="text-[11px] text-slate-400">Delta = B − A (verde indica mejora)</span>
+              <span className="text-[11px] text-[#A1A1AA]">Delta = B − A (verde indica mejora)</span>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-[#23232A] text-[11px] uppercase tracking-wider text-[#A1A1AA]">
                     <th className="py-2 pr-3">Métrica</th>
                     <th className="py-2 pr-3 text-right text-sky-300">
                       {comparison.a.deck.name ?? "A"}
@@ -318,12 +318,12 @@ export function CompareWhatIfTab({
                     const suffix = d.unit === "%" ? "%" : "";
                     return (
                       <tr key={d.key} className="hover:bg-[#19191E]/60">
-                        <td className="py-2 pr-3 font-medium text-slate-200">{d.label}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-slate-300">
+                        <td className="py-2 pr-3 font-medium text-[#F4F4F6]">{d.label}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-[#D4D4D8]">
                           {d.a}
                           {suffix}
                         </td>
-                        <td className="py-2 pr-3 text-right font-mono text-slate-100">
+                        <td className="py-2 pr-3 text-right font-mono text-[#F4F4F6]">
                           {d.b}
                           {suffix}
                         </td>
@@ -347,9 +347,9 @@ export function CompareWhatIfTab({
               <div className="text-xs font-semibold text-sky-300">
                 Solo en {comparison.a.deck.name ?? "A"} ({comparison.cardDiff.onlyInA.length})
               </div>
-              <ul className="mt-2 space-y-1 text-xs text-slate-300">
+              <ul className="mt-2 space-y-1 text-xs text-[#D4D4D8]">
                 {comparison.cardDiff.onlyInA.length === 0 ? (
-                  <li className="text-slate-500">Ninguna</li>
+                  <li className="text-[#71717A]">Ninguna</li>
                 ) : (
                   comparison.cardDiff.onlyInA.map((c) => (
                     <li key={c.cardId}>
@@ -364,9 +364,9 @@ export function CompareWhatIfTab({
               <div className="text-xs font-semibold text-amber-300">
                 Solo en {comparison.b.deck.name ?? "B"} ({comparison.cardDiff.onlyInB.length})
               </div>
-              <ul className="mt-2 space-y-1 text-xs text-slate-300">
+              <ul className="mt-2 space-y-1 text-xs text-[#D4D4D8]">
                 {comparison.cardDiff.onlyInB.length === 0 ? (
-                  <li className="text-slate-500">Ninguna</li>
+                  <li className="text-[#71717A]">Ninguna</li>
                 ) : (
                   comparison.cardDiff.onlyInB.map((c) => (
                     <li key={c.cardId}>
@@ -378,12 +378,12 @@ export function CompareWhatIfTab({
             </div>
 
             <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
-              <div className="text-xs font-semibold text-slate-200">
+              <div className="text-xs font-semibold text-[#F4F4F6]">
                 Cambios de copias ({comparison.cardDiff.quantityChanged.length})
               </div>
-              <ul className="mt-2 space-y-1 text-xs text-slate-300">
+              <ul className="mt-2 space-y-1 text-xs text-[#D4D4D8]">
                 {comparison.cardDiff.quantityChanged.length === 0 ? (
-                  <li className="text-slate-500">Ninguno</li>
+                  <li className="text-[#71717A]">Ninguno</li>
                 ) : (
                   comparison.cardDiff.quantityChanged.map((c) => (
                     <li key={c.card.cardId}>

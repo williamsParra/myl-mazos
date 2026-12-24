@@ -21,3 +21,6 @@ pgdata/
 
 # Downloaded official MyL catalog snapshots (regenerable via npm run sync:cards)
 server/data/snapshots/
+
+# Internal internet research & competitive benchmarks (not tracked in repo)
+research/

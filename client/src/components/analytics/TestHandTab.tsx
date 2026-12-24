@@ -124,15 +124,15 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
           <span className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-bold text-amber-200">
             Turno {turn}
           </span>
-          <span className="flex items-center gap-1.5 font-mono text-slate-200">
+          <span className="flex items-center gap-1.5 font-mono text-[#F4F4F6]">
             <Coins className="h-4 w-4 text-amber-400" />
             Oro libre: <strong className="text-amber-300">{availableGold}</strong> / {totalGold}
           </span>
-          <span className="text-slate-400">
-            Mazo restante: <strong className="text-slate-200">{library.length}</strong>
+          <span className="text-[#A1A1AA]">
+            Mazo restante: <strong className="text-[#F4F4F6]">{library.length}</strong>
           </span>
           {mulligans > 0 && (
-            <span className="text-slate-400">
+            <span className="text-[#A1A1AA]">
               Mulligans: <strong className="text-sky-300">{mulligans}</strong>
             </span>
           )}
@@ -147,7 +147,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
           <button
             type="button"
             onClick={() => dealNewHand(8, 0)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#34343E] bg-[#222228] px-3 py-1.5 font-medium text-slate-200 transition hover:border-amber-400/50 hover:text-amber-200"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#34343E] bg-[#222228] px-3 py-1.5 font-medium text-[#F4F4F6] transition hover:border-amber-400/50 hover:text-amber-200"
           >
             <Shuffle className="h-3.5 w-3.5" /> Nueva mano (8)
           </button>
@@ -155,7 +155,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
             type="button"
             disabled={turn > 1 || mulligans >= 4}
             onClick={handleMulligan}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#34343E] bg-[#222228] px-3 py-1.5 font-medium text-slate-200 transition hover:border-sky-400/50 hover:text-sky-200 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#34343E] bg-[#222228] px-3 py-1.5 font-medium text-[#F4F4F6] transition hover:border-sky-400/50 hover:text-sky-200 disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Mulligan ({Math.max(4, 8 - (mulligans + 1))})
           </button>
@@ -172,7 +172,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
 
       {/* Mano actual */}
       <div>
-        <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+        <div className="mb-2 flex items-center justify-between text-xs text-[#A1A1AA]">
           <span className="font-semibold uppercase tracking-wider">
             Tu Mano ({hand.length} cartas · {goldsInHand} oros)
           </span>
@@ -201,7 +201,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
                     <button
                       type="button"
                       onClick={() => onInspectCard(inst.card)}
-                      className="text-left text-xs font-semibold text-slate-100 hover:text-amber-300"
+                      className="text-left text-xs font-semibold text-[#F4F4F6] hover:text-amber-300"
                     >
                       {inst.card.name}
                     </button>
@@ -209,7 +209,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
                       {isGold ? "ORO" : `C${cost}`}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-[#A1A1AA]">
                     <span>{inst.card.typeName}</span>
                     {inst.card.damage !== null && <span>Fuerza {inst.card.damage}</span>}
                   </div>
@@ -224,7 +224,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
                       ? isGold
                         ? "bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
                         : "bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
-                      : "cursor-not-allowed bg-[#222228]/70 text-slate-500"
+                      : "cursor-not-allowed bg-[#222228]/70 text-[#71717A]"
                   }`}
                 >
                   {isGold
@@ -255,7 +255,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
                 onClick={() => onInspectCard(g.card)}
                 className={`rounded-md border px-2 py-0.5 text-[11px] ${
                   i < spentGoldThisTurn
-                    ? "border-[#34343E] bg-[#121215] text-slate-500 line-through"
+                    ? "border-[#34343E] bg-[#121215] text-[#71717A] line-through"
                     : "border-amber-500/35 bg-amber-500/10 text-amber-200"
                 }`}
               >
@@ -271,7 +271,7 @@ export function TestHandTab({ entries, onInspectCard }: TestHandTabProps) {
             Cartas Jugadas ({playedCards.length})
           </div>
           {playedCards.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500">Todavía no juegas cartas en esta prueba.</p>
+            <p className="mt-2 text-xs text-[#71717A]">Todavía no juegas cartas en esta prueba.</p>
           ) : (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {playedCards.map((c) => (

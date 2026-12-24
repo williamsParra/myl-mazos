@@ -35,8 +35,11 @@ import type {
   DeckGraphResult,
 } from "../types/analytics";
 
+import type { CardSearchScope } from "../utils/cardSearch";
+
 export interface CardQueryParams {
   q?: string;
+  searchIn?: CardSearchScope;
   edition?: string;
   type?: string;
   race?: string;
@@ -50,6 +53,7 @@ export interface CardQueryParams {
   banStatus?: BanStatus;
   hideBanned?: boolean;
   onlyReworks?: boolean;
+  inInventory?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -97,6 +101,7 @@ export const mylApi = {
   getCards(params: CardQueryParams, signal?: AbortSignal): Promise<CardsPageResponse> {
     const search = new URLSearchParams();
     if (params.q) search.set("q", params.q);
+    if (params.searchIn && params.searchIn !== "all") search.set("searchIn", params.searchIn);
     if (params.edition) search.set("edition", params.edition);
     if (params.type) search.set("type", params.type);
     if (params.race) search.set("race", params.race);
@@ -110,6 +115,7 @@ export const mylApi = {
     if (params.banStatus) search.set("banStatus", params.banStatus);
     if (params.hideBanned) search.set("hideBanned", "true");
     if (params.onlyReworks) search.set("onlyReworks", "true");
+    if (params.inInventory) search.set("inInventory", "true");
     if (params.page) search.set("page", String(params.page));
     if (params.pageSize) search.set("pageSize", String(params.pageSize));
     const qs = search.toString();

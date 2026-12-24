@@ -7,6 +7,7 @@ import { env } from "../config/env.js";
 import { KIT_RACIAL_2026_CARDS, type PrimerBloqueRaceSlug } from "../data/kitRacial2026.js";
 import { KITS_BATALLA_AND_JO_2026_CARDS } from "../data/kitsBatallaAndJo2026.js";
 import { MISSING_ABILITIES_2025_2026 } from "../data/missingAbilities2025_2026.js";
+import { computeEditionCalibratedPowerScores } from "../domain/cardPowerScore.js";
 import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
 import {
   classifyPrimerBloqueCard,
@@ -1337,6 +1338,28 @@ async function runSyncPrimerBloqueCatalog(options?: {
       isBasicGold: record.isBasicGold,
       isOroInicial: record.isOroInicial,
     });
+  }
+
+  // Calibración determinista de power_score por Edición + Raza + Tipo en el mismo pipeline
+  const { scores: calibratedPowerScores } = computeEditionCalibratedPowerScores(
+    [...canonicalMap.values()].map((record) => ({
+      id: record.id,
+      editionSlug: record.editionSlug,
+      typeSlug: record.typeSlug,
+      raceSlug: record.raceSlug,
+      cost: record.cost,
+      damage: record.damage,
+      ability: record.ability,
+      isUnique: record.isUnique,
+      isBasicGold: record.isBasicGold,
+      isRework: record.isRework,
+      isOroInicial: record.isOroInicial,
+      banStatus: record.banStatus,
+      semantics: record.semantics!,
+    })),
+  );
+  for (const record of canonicalMap.values()) {
+    record.powerScore = calibratedPowerScores.get(record.id) ?? 50;
   }
 
   // =========================================================================

@@ -208,7 +208,7 @@ export function DeckAnalyzerModal({
         {/* Body */}
         <main className="flex-1 overflow-y-auto p-5">
           {entries.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-10 text-center text-sm text-slate-400">
+            <div className="rounded-lg border border-[#23232A] bg-[#121215] p-10 text-center text-sm text-[#A1A1AA]">
               Agrega cartas a tu mazo para ver el dashboard matemático.
             </div>
           ) : error ? (
@@ -216,7 +216,7 @@ export function DeckAnalyzerModal({
               {error}
             </div>
           ) : loading && !report && tab !== "test-hand" && tab !== "compare" && tab !== "graph" ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
+            <div className="flex flex-col items-center justify-center gap-3 py-20 text-[#A1A1AA]">
               <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
               <span className="text-xs">Calculando hipergeométricas y curva de oro…</span>
             </div>

@@ -26,7 +26,7 @@ function getCategoryMeta(category: PowerFactorCategory): {
 } {
   switch (category) {
     case "base":
-      return { label: "Base", icon: Info, tone: "text-slate-300" };
+      return { label: "Base", icon: Info, tone: "text-[#D4D4D8]" };
     case "cost":
       return { label: "Facilidad / Coste", icon: Coins, tone: "text-amber-300" };
     case "stats":
@@ -105,7 +105,7 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[#34343E] bg-[#0B0B0D] shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-[#34343E] bg-[#0B0B0D] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -162,7 +162,7 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           {loading ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-12 text-xs text-slate-400">
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-xs text-[#A1A1AA]">
               <Loader2 className="h-6 w-6 animate-spin text-[#E5A93B]" />
               Calculando desglose y ranking dentro de {card.editionTitle}…
             </div>
@@ -177,10 +177,10 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
                 <div className="rounded-lg border border-[#23232A] bg-[#121215] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#A1A1AA]">
                         Posición en {card.editionTitle} ({bucketLabel})
                       </p>
-                      <p className="mt-0.5 text-sm font-bold text-slate-100">
+                      <p className="mt-0.5 text-sm font-bold text-[#F4F4F6]">
                         #{data.ranking.position} de {data.ranking.totalInBucket} cartas
                         {topPct !== null && (
                           <span className="ml-2 rounded border border-[#E5A93B]/40 bg-[#E5A93B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#E5A93B]">
@@ -189,32 +189,32 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
                         )}
                       </p>
                     </div>
-                    <div className="text-right font-mono text-[11px] text-slate-400">
+                    <div className="text-right font-mono text-[11px] text-[#A1A1AA]">
                       <div>
-                        Bruto: <strong className="text-slate-200">{data.rawScore}</strong>
+                        Bruto: <strong className="text-[#F4F4F6]">{data.rawScore}</strong>
                       </div>
                       <div>
                         Percentil:{" "}
-                        <strong className="text-slate-200">{data.ranking.percentile}%</strong>
+                        <strong className="text-[#F4F4F6]">{data.ranking.percentile}%</strong>
                       </div>
                     </div>
                   </div>
 
                   <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#0B0B0D]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-rose-500 via-sky-400 to-[#E5A93B]"
+                      className="h-full rounded-full bg-[#E5A93B]"
                       style={{ width: `${Math.max(4, data.finalScore)}%` }}
                     />
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#A1A1AA]">
                     <span>
                       Referencia de {card.editionTitle}: mediana coste{" "}
-                      <strong className="font-mono text-slate-200">
+                      <strong className="font-mono text-[#F4F4F6]">
                         {data.baseline.medianNonGoldCost}
                       </strong>{" "}
                       · mediana fuerza/coste{" "}
-                      <strong className="font-mono text-slate-200">
+                      <strong className="font-mono text-[#F4F4F6]">
                         {data.baseline.medianAllyEfficiency.toFixed(2)}
                       </strong>
                     </span>
@@ -224,7 +224,7 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border border-[#23232A] bg-[#121215] p-3 text-xs text-slate-300">
+                <div className="rounded-lg border border-[#23232A] bg-[#121215] p-3 text-xs text-[#D4D4D8]">
                   Oro básico sin habilidad: se mantiene en puntaje neutro <strong>48/100</strong>{" "}
                   para no distorsionar el ranking de cartas con habilidad de su edición.
                 </div>
@@ -232,7 +232,7 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
 
               {/* Desglose paso a paso de factores */}
               <div>
-                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
                   Factores que componen el puntaje ({data.factors.length})
                 </h4>
                 <div className="space-y-1.5">
@@ -246,7 +246,7 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
                         ? `+${factor.delta}`
                         : `${factor.delta}`;
                     const deltaClass = isBase
-                      ? "border-[#34343E] bg-[#19191E] text-slate-200"
+                      ? "border-[#34343E] bg-[#19191E] text-[#F4F4F6]"
                       : factor.delta > 0
                         ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                         : "border-rose-500/40 bg-rose-500/15 text-rose-300";
@@ -260,12 +260,12 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
                           <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${meta.tone}`} />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-100">
+                              <span className="text-xs font-semibold text-[#F4F4F6]">
                                 {factor.label}
                               </span>
-                              <span className="text-[10px] text-slate-500">· {meta.label}</span>
+                              <span className="text-[10px] text-[#71717A]">· {meta.label}</span>
                             </div>
-                            <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                            <p className="mt-0.5 text-[11px] leading-snug text-[#A1A1AA]">
                               {factor.detail}
                             </p>
                           </div>
@@ -283,12 +283,12 @@ export function CardPowerBreakdownModal({ card, onClose }: CardPowerBreakdownMod
 
               {/* Calibración y Guardrails */}
               {!data.isNeutralBasicGold && (
-                <div className="rounded-lg border border-[#23232A] bg-[#121215]/70 p-3 text-[11px] text-slate-400">
+                <div className="rounded-lg border border-[#23232A] bg-[#121215]/70 p-3 text-[11px] text-[#A1A1AA]">
                   <p>
-                    <strong className="text-slate-200">Calibración por edición:</strong> el puntaje
-                    bruto (<span className="font-mono text-slate-200">{data.rawScore}</span>) se
+                    <strong className="text-[#F4F4F6]">Calibración por edición:</strong> el puntaje
+                    bruto (<span className="font-mono text-[#F4F4F6]">{data.rawScore}</span>) se
                     ajusta combinando su percentil dentro de{" "}
-                    <strong className="text-slate-200">{card.editionTitle}</strong> (55%) y su
+                    <strong className="text-[#F4F4F6]">{card.editionTitle}</strong> (55%) y su
                     brecha real frente al resto del grupo (45%) para obtener el puntaje final{" "}
                     <strong className="font-mono text-[#E5A93B]">{data.finalScore}/100</strong>.
                   </p>

@@ -56,7 +56,7 @@ export function MultiCardEnginesSection({
           <Layers className="h-3.5 w-3.5" />
           Motores y Paquetes Multi-Carta ({engines.length})
         </h3>
-        <span className="text-[11px] text-slate-400">
+        <span className="text-[11px] text-[#A1A1AA]">
           Cadenas de 3 a 5 cartas (Núcleo + Habilitadores + Payoffs)
         </span>
       </div>
@@ -75,7 +75,7 @@ export function MultiCardEnginesSection({
           return (
             <div
               key={engine.id}
-              className="rounded-xl border border-amber-500/25 bg-slate-950/90 p-4 transition-colors hover:border-amber-500/45"
+              className="rounded-lg border border-amber-500/25 bg-[#0B0B0D]/90 p-4 transition-colors hover:border-amber-500/45"
             >
               {/* Encabezado del motor */}
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -88,13 +88,13 @@ export function MultiCardEnginesSection({
                       className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                         liveInDeckCount === engine.totalPieces
                           ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                          : "border-slate-700 bg-slate-900 text-slate-300"
+                          : "border-[#34343E] bg-[#121215] text-[#D4D4D8]"
                       }`}
                     >
                       {liveInDeckCount}/{engine.totalPieces} en mazo
                     </span>
                   </div>
-                  <h4 className="mt-1.5 text-sm font-bold text-slate-100">{engine.title}</h4>
+                  <h4 className="mt-1.5 text-sm font-bold text-[#F4F4F6]">{engine.title}</h4>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -107,7 +107,7 @@ export function MultiCardEnginesSection({
                       onClick={() => {
                         for (const p of missingLegalPieces) onAddCard(p.card);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition-colors hover:bg-amber-400"
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-[#0B0B0D] transition-colors hover:bg-amber-400"
                       title="Agrega 1 copia de cada pieza faltante de este motor al mazo"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -129,8 +129,8 @@ export function MultiCardEnginesSection({
                       key={`${engine.id}-${piece.card.id}`}
                       className={`flex flex-col justify-between gap-2 rounded-lg border p-2.5 ${
                         isInDeckNow
-                          ? "border-emerald-500/35 bg-slate-900/95"
-                          : "border-dashed border-slate-700 bg-slate-900/60"
+                          ? "border-emerald-500/35 bg-[#121215]/95"
+                          : "border-dashed border-[#34343E] bg-[#121215]/60"
                       }`}
                     >
                       <div className="flex items-start gap-2">
@@ -138,7 +138,7 @@ export function MultiCardEnginesSection({
                           type="button"
                           onClick={() => onInspectCard(piece.card)}
                           title={`Ver ${piece.card.name} de cerca y leer su habilidad`}
-                          className="group relative h-14 w-10 shrink-0 overflow-hidden rounded border border-slate-700 bg-slate-950 transition-colors hover:border-amber-400"
+                          className="group relative h-14 w-10 shrink-0 overflow-hidden rounded border border-[#34343E] bg-[#0B0B0D] transition-colors hover:border-amber-400"
                         >
                           <img
                             src={piece.card.imageUrl}
@@ -163,11 +163,11 @@ export function MultiCardEnginesSection({
                             type="button"
                             onClick={() => onInspectCard(piece.card)}
                             title={piece.card.name}
-                            className="mt-1 block w-full truncate text-left text-xs font-bold text-slate-100 hover:text-amber-300"
+                            className="mt-1 block w-full truncate text-left text-xs font-bold text-[#F4F4F6] hover:text-amber-300"
                           >
                             {piece.card.name}
                           </button>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-[#A1A1AA]">
                             {piece.card.typeName}
                             {piece.card.cost !== null ? ` · C${piece.card.cost}` : ""}
                             {piece.card.damage !== null ? ` · F${piece.card.damage}` : ""}
@@ -175,14 +175,14 @@ export function MultiCardEnginesSection({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-1 border-t border-slate-800/80 pt-1.5">
+                      <div className="flex items-center justify-between gap-1 border-t border-[#23232A]/80 pt-1.5">
                         {isInDeckNow ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
                             <CheckCircle2 className="h-3 w-3" />
                             En mazo ({qty}x)
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-500">Falta en mazo</span>
+                          <span className="text-[10px] text-[#71717A]">Falta en mazo</span>
                         )}
                         <button
                           type="button"
@@ -201,7 +201,7 @@ export function MultiCardEnginesSection({
 
               {/* Secuencia de juego paso a paso */}
               {engine.chainSteps.length > 0 && (
-                <ol className="mt-3 space-y-1 rounded-lg border border-slate-800/90 bg-slate-900/70 px-3 py-2 text-xs text-slate-300">
+                <ol className="mt-3 space-y-1 rounded-lg border border-[#23232A]/90 bg-[#121215]/70 px-3 py-2 text-xs text-[#D4D4D8]">
                   {engine.chainSteps.map((step, i) => (
                     <li key={i} className="leading-relaxed">
                       {step}
@@ -211,7 +211,7 @@ export function MultiCardEnginesSection({
               )}
 
               {/* Feedback persistente del motor */}
-              <div className="mt-3 border-t border-slate-800/80 pt-2.5">
+              <div className="mt-3 border-t border-[#23232A]/80 pt-2.5">
                 <ComboFeedbackControls
                   existing={feedbackMap[engine.id]}
                   busy={savingKey === engine.id}

@@ -62,6 +62,7 @@ export interface CanonicalCardRecord extends CanonicalVariantOwner {
   imageUrl: string;
   rawJson: Record<string, unknown>;
   semantics?: ReturnType<typeof resolveCardSemanticsWithCache>;
+  powerScore?: number;
 }
 
 export function isPlaceholderAbility(ability: string): boolean {

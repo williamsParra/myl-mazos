@@ -39,9 +39,12 @@ import type {
   DeckValidationResult,
 } from "../types/myl";
 import { DeckCurveView } from "./editor/DeckCurveView";
+import { DeckLiveHud } from "./editor/DeckLiveHud";
 import { InlineCardBrowser } from "./editor/InlineCardBrowser";
 import { CardHoverPreview, useCardHoverPreview } from "./shared/CardHoverPreview";
 import { exportDeckVisualPng, printTournamentDeckSheet } from "../utils/deckExportImage";
+import { computeDeckLiveSignals } from "../utils/deckLiveSignals";
+import { groupDeckByTacticalRole, type TacticalRoleKey } from "../utils/tacticalRoles";
 
 interface DecksManagerViewProps {
   savedDecks: DeckSummaryDTO[];
@@ -80,7 +83,7 @@ interface DecksManagerViewProps {
   onDeleteDeck: (deckId: string) => Promise<void>;
 }
 
-type GroupMode = "type" | "cost";
+type GroupMode = "type" | "cost" | "role";
 type DisplayMode = "curve" | "stacks" | "expanded" | "list";
 type CardDensity = "sm" | "md" | "lg";
 type BrowserLayout = "side" | "bottom" | "hidden";
@@ -283,8 +286,40 @@ export function DecksManagerView({
     return cols.map((c) => ({ ...c, pct: Math.round((c.count / maxCount) * 100) }));
   }, [activeDeckEntries]);
 
+  // Señales tácticas en vivo (calculadas en cliente en <1ms)
+  const liveSignals = useMemo(
+    () => computeDeckLiveSignals(activeDeckEntries, activeDeckFormat),
+    [activeDeckEntries, activeDeckFormat],
+  );
+
+  const handleFocusRole = (role: TacticalRoleKey) => {
+    if (displayMode === "curve") setDisplayMode("stacks");
+    setGroupMode("role");
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`deck-role-section-${role}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
+
   // Secciones agrupadas del mazo
-  const groupedSections = useMemo(() => {
+  const groupedSections = useMemo((): Array<{
+    key: string;
+    label: string;
+    description?: string;
+    count: number;
+    items: DeckCardEntry[];
+  }> => {
+    if (groupMode === "role") {
+      return groupDeckByTacticalRole(activeDeckEntries).map((sec) => ({
+        key: sec.key,
+        label: sec.label,
+        description: sec.description,
+        count: sec.count,
+        items: sec.items,
+      }));
+    }
+
     const sorted = [...activeDeckEntries].sort(
       (a, b) => (a.card.cost ?? -1) - (b.card.cost ?? -1) || a.card.name.localeCompare(b.card.name),
     );
@@ -603,6 +638,18 @@ export function DecksManagerView({
               >
                 Por Curva
               </button>
+              <button
+                type="button"
+                onClick={() => setGroupMode("role")}
+                className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors duration-150 ${
+                  groupMode === "role"
+                    ? "bg-[#222228] text-[#E5A93B]"
+                    : "text-[#71717A] hover:text-[#A1A1AA]"
+                }`}
+                title="Agrupar automáticamente por rol táctico (Oros, Control, Remoción, Robo, Cementerio, Amenazas)"
+              >
+                Por Rol
+              </button>
             </div>
           )}
 
@@ -724,6 +771,14 @@ export function DecksManagerView({
         </div>
       </div>
 
+      {/* 2.5. Micro-señales vivas (HUD táctico en tiempo real) */}
+      <DeckLiveHud
+        signals={liveSignals}
+        activeGroupByRole={groupMode === "role" && displayMode !== "curve"}
+        onFocusRole={handleFocusRole}
+        onOpenAnalyzer={onAnalyzeActiveDeck}
+      />
+
       {/* Error de carga de mazos */}
       {error && (
         <div className="flex shrink-0 items-center justify-between border-b border-rose-500/30 bg-rose-950/25 px-4 py-2 text-xs text-rose-200">
@@ -836,12 +891,22 @@ export function DecksManagerView({
           ) : (
             <div className="space-y-5">
               {groupedSections.map((section) => (
-                <div key={section.key}>
-                  <div className="mb-2 flex items-center justify-between border-b border-[#23232A] pb-1">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                      {section.label}
-                    </h3>
-                    <span className="font-mono text-xs font-semibold text-[#F4F4F6]">
+                <div
+                  key={section.key}
+                  id={groupMode === "role" ? `deck-role-section-${section.key}` : undefined}
+                >
+                  <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-[#23232A] pb-1">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                        {section.label}
+                      </h3>
+                      {section.description && (
+                        <span className="truncate text-[11px] text-[#71717A]">
+                          {section.description}
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#F4F4F6]">
                       {section.count}
                     </span>
                   </div>
@@ -953,7 +1018,7 @@ export function DecksManagerView({
                               )}
 
                               {/* Controles rápidos al hover */}
-                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/90 to-transparent px-1.5 pb-1.5 pt-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 border-t border-[#23232A]/80 bg-[#0B0B0D]/90 px-1.5 py-1.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                                 <span className="truncate text-[10px] font-medium text-[#F4F4F6]">
                                   {entry.card.name}
                                 </span>

@@ -685,12 +685,11 @@ test("Golden Set v8 (Feedback real del usuario) — 8 reglas mecánicas verifica
   assert.equal(evaluateCardPair(JURAMENTO_FEERICO, JURAMENTO_FEERICO.semantics!, DRAGON_NIVAL, DRAGON_NIVAL.semantics!), null);
   assert.ok(evaluateCardPair(JURAMENTO_FEERICO, JURAMENTO_FEERICO.semantics!, EXCALIBUR, EXCALIBUR.semantics!));
 
-  // 2. Dragón Demonio: SÍ con Torre de Campaña (lo salva del destierro), Hechizo de Niebla (afecta bloqueador rival) y Espada Dentada
-  const demonioTorre = evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, TORRE_CAMPANA, TORRE_CAMPANA.semantics!);
-  assert.ok(demonioTorre, "Debe detectar Dragón Demonio + Torre de Campaña");
-  assert.ok(demonioTorre!.explanation.includes("baraja"));
+  // 2. Dragón Demonio (efímero + Única): SÍ con Hechizo de Niebla (afecta bloqueador rival),
+  // NO con Armas de coste >= 1 (Torre de Campaña, Espada Dentada, Ballesta Franca, Espada de Caballero, Escudo del Lago)
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, TORRE_CAMPANA, TORRE_CAMPANA.semantics!), null);
   assert.ok(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, HECHIZO_NIEBLA, HECHIZO_NIEBLA.semantics!));
-  assert.ok(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, ESPADA_DENTADA, ESPADA_DENTADA.semantics!));
+  assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, ESPADA_DENTADA, ESPADA_DENTADA.semantics!), null);
 
   // Dragón Demonio: NO con Cruzadas, Ballesta Franca, Espada de Caballero, Escudo del Lago, Aura Bendita
   assert.equal(evaluateCardPair(DRAGON_DEMONIO, DRAGON_DEMONIO.semantics!, CRUZADAS, CRUZADAS.semantics!), null);
@@ -865,4 +864,136 @@ test("Suplemento Kits de Batalla LPB 4.0 + JO PB 2026 + CRPB26 faltantes: integr
     dragonDemonio.semantics!,
   );
   assert.ok(pair, "Hechizo de Niebla rework afecta bloqueador oponente, compatible con Dragón Demonio");
+});
+
+test("Explorador de Combos anti-challa: Dragón Demonio (efímero + Única) descarta armas/tótems/ciclo ajeno y prioriza soportes reales", () => {
+  const dragonDemonio = card({
+    id: 950,
+    name: "Dragón Demonio",
+    cost: 0,
+    damage: 5,
+    isUnique: true,
+    powerScore: 88,
+    ability:
+      "Dragón Demonio debe atacar cuando entra en juego. No puede ser afectado por Talismanes. Al final de este turno, destiérralo. Carta Única.",
+  });
+  const caballoLigero = card({
+    id: 951,
+    name: "Caballo Ligero",
+    typeId: 3,
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    powerScore: 34,
+    ability: "El portador es Imbloqueable.",
+  });
+  const torreCampana = card({
+    id: 952,
+    name: "Torre de Campaña",
+    typeId: 3,
+    typeSlug: "arma",
+    typeName: "Arma",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 3,
+    damage: null,
+    powerScore: 41,
+    ability:
+      "El portador es Imbloqueable. Después de atacar, este aliado es barajado en el Mazo Castillo.",
+  });
+  const totemLobo = card({
+    id: 953,
+    name: "Tótem del Lobo",
+    typeId: 4,
+    typeSlug: "totem",
+    typeName: "Tótem",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    powerScore: 38,
+    ability: "Todos tus Aliados ganan +1 a la fuerza.",
+  });
+  const totemDraco = card({
+    id: 954,
+    name: "Tótem del Draco",
+    typeId: 4,
+    typeSlug: "totem",
+    typeName: "Tótem",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 2,
+    damage: null,
+    powerScore: 45,
+    ability: "Tus Aliados Dragón ganan +1 a la fuerza.",
+  });
+  const hechizoNiebla = card({
+    id: 955,
+    name: "Hechizo de Niebla",
+    typeId: 2,
+    typeSlug: "talisman",
+    typeName: "Talismán",
+    raceId: 0,
+    raceSlug: "noraza",
+    raceName: "Sin Raza",
+    cost: 1,
+    damage: null,
+    powerScore: 76,
+    ability:
+      "Un Aliado oponente no puede ser declarado bloqueador hasta la Fase Final. Roba 1 carta.",
+  });
+  const tesoroMowaHigh = { ...TESORO_DE_MOWA, powerScore: 80 };
+  const nathairHigh = { ...NATHAIR_TEINE, powerScore: 85 };
+  const oriumHigh = { ...ORIUM, powerScore: 74 };
+  const dracoAguilaHigh = { ...DRACO_AGUILA, powerScore: 78 };
+
+  const pool = [
+    caballoLigero,
+    torreCampana,
+    totemLobo,
+    totemDraco,
+    hechizoNiebla,
+    tesoroMowaHigh,
+    nathairHigh,
+    oriumHigh,
+    dracoAguilaHigh,
+  ];
+
+  const combos = exploreCombosForCard(dragonDemonio, pool, "racial-edicion", 20);
+  const comboNames = combos.map((c) => c.partner.name);
+
+  assert.ok(comboNames.includes("Tesoro de Mowa"), "Debe sugerir Tesoro de Mowa");
+  assert.ok(comboNames.includes("Hechizo de Niebla"), "Debe sugerir Hechizo de Niebla");
+  assert.ok(comboNames.includes("Nathair-Teine"), "Debe sugerir Nathair-Teine como reanimación puntual");
+  const nathairMatch = combos.find((c) => c.partner.name === "Nathair-Teine");
+  assert.equal(
+    nathairMatch?.category,
+    "Tutor / Reanimación",
+    "Nathair-Teine + Dragón Demonio no es Ciclo Auto-Alimentado porque se destierra",
+  );
+
+  assert.ok(!comboNames.includes("Caballo Ligero"), "NO debe sugerir Caballo Ligero");
+  assert.ok(!comboNames.includes("Torre de Campaña"), "NO debe sugerir Torre de Campaña");
+  assert.ok(!comboNames.includes("Tótem del Lobo"), "NO debe sugerir Tótem del Lobo");
+  assert.ok(!comboNames.includes("Tótem del Draco"), "NO debe sugerir Tótem del Draco");
+
+  // Motores: Dragón Demonio NO debe arrastrar el Motor Nathair-Teine con Orium y Draco Águila
+  const engines = exploreEnginesForCard(dragonDemonio, pool, "racial-edicion", 4);
+  const hasNathairCycleWithUnrelated = engines.some(
+    (e) =>
+      e.title.includes("Nathair-Teine") &&
+      e.pieces.some((p) => p.card.name === "Orium" || p.card.name === "Draco Águila"),
+  );
+  assert.equal(
+    hasNathairCycleWithUnrelated,
+    false,
+    "Explorar Dragón Demonio no debe mostrar el motor de Orium / Draco Águila",
+  );
 });

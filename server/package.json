@@ -11,6 +11,8 @@
     "migrate": "tsx src/db/migrate.ts",
     "sync:cards": "tsx src/scripts/syncCards.ts",
     "dedupe:arts": "tsx src/scripts/dedupeArts.ts",
+    "db:verify": "tsx src/scripts/verifyDb.ts",
+    "db:rebuild-canonical": "npm run migrate && npm run sync:cards -- --offline && npm run dedupe:arts && npm run db:verify",
     "db:export-seed": "docker exec myl-deckbuilder-db pg_dump -U myl_user -d myl_deckbuilder --no-owner --no-privileges --exclude-table-data=public.decks --exclude-table-data=public.deck_cards --exclude-table-data=public.deck_snapshots --exclude-table-data=public.deck_maybeboard_cards --exclude-table-data=public.combo_feedback --exclude-table-data=public.inventory_items | gzip -9 > data/seed/catalog-seed.sql.gz",
     "enrich:semantics": "tsx src/scripts/enrichSemantics.ts",
     "test": "tsx --test tests/*.test.ts"

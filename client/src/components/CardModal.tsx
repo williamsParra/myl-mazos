@@ -166,20 +166,20 @@ export function CardModal({
       aria-label={`Detalle de ${card.name}`}
     >
       <div
-        className="relative grid max-h-[90vh] w-full max-w-3xl grid-cols-1 gap-6 overflow-y-auto rounded-2xl border border-amber-500/25 bg-slate-900 p-6 shadow-2xl md:grid-cols-[260px_1fr]"
+        className="relative grid max-h-[90vh] w-full max-w-3xl grid-cols-1 gap-6 overflow-y-auto rounded-lg border border-amber-500/25 bg-[#121215] p-6 shadow-2xl md:grid-cols-[260px_1fr]"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-[#A1A1AA] transition hover:bg-[#19191E] hover:text-[#F4F4F6]"
           aria-label="Cerrar"
         >
           <X className="h-5 w-5" />
         </button>
 
         <div className="flex flex-col items-center gap-3">
-          <div className="aspect-[63/88] w-full max-w-[260px] overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-lg">
+          <div className="aspect-[63/88] w-full max-w-[260px] overflow-hidden rounded-lg border border-[#34343E] bg-[#0B0B0D] shadow-lg">
             <img
               key={displayedImageUrl}
               src={displayedImageUrl}
@@ -191,8 +191,8 @@ export function CardModal({
             />
           </div>
           {selectedVariant && (
-            <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-[11px]">
-              <span className="truncate text-slate-300" title={formatPrintingLabel(selectedVariant.printingLabel)}>
+            <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#23232A] bg-[#0B0B0D]/80 px-2.5 py-1.5 text-[11px]">
+              <span className="truncate text-[#D4D4D8]" title={formatPrintingLabel(selectedVariant.printingLabel)}>
                 {formatPrintingLabel(selectedVariant.printingLabel)}
               </span>
               {selectedVariant.isRework && (
@@ -207,7 +207,7 @@ export function CardModal({
               type="button"
               onClick={() => onSelectVariant(card.id, selectedVariant)}
               disabled={isSelectedActiveInDeck}
-              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
                 isSelectedActiveInDeck
                   ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
                   : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
@@ -226,14 +226,14 @@ export function CardModal({
               )}
             </button>
           )}
-          <div className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-            <span className="text-xs text-slate-400">En mazo</span>
+          <div className="flex w-full items-center justify-between rounded-lg border border-[#23232A] bg-[#0B0B0D] px-3 py-2">
+            <span className="text-xs text-[#A1A1AA]">En mazo</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => onRemove(card.id)}
                 disabled={quantityInDeck === 0}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#34343E] bg-[#121215] text-[#F4F4F6] transition hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40"
                 aria-label="Quitar copia"
               >
                 <Minus className="h-4 w-4" />
@@ -253,14 +253,14 @@ export function CardModal({
             </div>
           </div>
           {onAdjustInventory && (
-            <div className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-              <span className="text-xs text-slate-400">En inventario</span>
+            <div className="flex w-full items-center justify-between rounded-lg border border-[#23232A] bg-[#0B0B0D] px-3 py-2">
+              <span className="text-xs text-[#A1A1AA]">En inventario</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onAdjustInventory(card, -1)}
                   disabled={inventoryQty === 0}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#34343E] bg-[#121215] text-[#F4F4F6] transition hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40"
                   aria-label="Quitar 1 del inventario"
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -283,7 +283,7 @@ export function CardModal({
             <button
               type="button"
               onClick={() => onExploreCombos(card)}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Explorar Combos de esta Carta
@@ -296,16 +296,16 @@ export function CardModal({
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider text-amber-400/90">
                 <span>{card.editionTitle}</span>
-                <span className="text-slate-600">•</span>
+                <span className="text-[#71717A]">•</span>
                 <span>{card.edid}</span>
               </div>
-              <h2 className="font-display mt-1 text-2xl font-bold text-slate-50">
+              <h2 className="font-display mt-1 text-2xl font-bold text-[#F4F4F6]">
                 {card.name}
               </h2>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <span className="rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-xs font-medium text-slate-200">
+              <span className="rounded-md border border-[#34343E] bg-[#19191E]/90 px-2.5 py-1 text-xs font-medium text-[#F4F4F6]">
                 {card.typeName}
               </span>
               {typeof card.powerScore === "number" && (() => {
@@ -386,18 +386,18 @@ export function CardModal({
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="rounded-lg border border-[#23232A] bg-[#0B0B0D]/70 p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Habilidad Vigente
               </h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-200">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#F4F4F6]">
                 {card.ability || "Sin habilidad."}
               </p>
               {card.semantics &&
                 (card.semantics.roles.length > 0 || card.semantics.keywords.length > 0) &&
                 !card.isBasicGold && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/80 pt-2.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#23232A]/80 pt-2.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
                     Funciones:
                   </span>
                   {card.semantics.summary.split(" · ").map((tag) => (
@@ -413,7 +413,7 @@ export function CardModal({
             </div>
 
             {variantHasTextDiff && selectedVariant && (
-              <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/20 p-3.5">
+              <div className="rounded-lg border border-cyan-500/35 bg-cyan-950/20 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
                     <GitCompare className="h-3.5 w-3.5" />
@@ -425,21 +425,21 @@ export function CardModal({
                     {selectedVariant.damage !== null ? ` · Fuerza ${selectedVariant.damage}` : ""}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-200">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#F4F4F6]">
                   {selectedVariant.ability || "Sin habilidad impresa en esta versión."}
                 </p>
               </div>
             )}
 
             {(variants.length > 1 || loadingVariants) && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <div className="rounded-lg border border-[#23232A] bg-[#0B0B0D]/70 p-3.5">
                 <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                     <Images className="h-3.5 w-3.5 text-amber-400" />
                     Artes y Versiones ({variants.length})
                   </span>
                   {loadingVariants && (
-                    <span className="text-[10px] text-slate-500">Cargando galería…</span>
+                    <span className="text-[10px] text-[#71717A]">Cargando galería…</span>
                   )}
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -456,10 +456,10 @@ export function CardModal({
                         className={`group flex min-w-0 flex-col gap-1 rounded-lg border p-1 text-left transition ${
                           isSelected
                             ? "border-amber-400 bg-amber-500/10"
-                            : "border-slate-800 bg-slate-900 hover:border-slate-600"
+                            : "border-[#23232A] bg-[#121215] hover:border-[#34343E]"
                         }`}
                       >
-                        <div className="relative aspect-[5/7] w-full overflow-hidden rounded bg-slate-950">
+                        <div className="relative aspect-[5/7] w-full overflow-hidden rounded bg-[#0B0B0D]">
                           <img
                             src={variant.imageUrl}
                             alt={label}
@@ -477,7 +477,7 @@ export function CardModal({
                             </span>
                           )}
                         </div>
-                        <span className="truncate text-[9px] text-slate-300">{label}</span>
+                        <span className="truncate text-[9px] text-[#D4D4D8]">{label}</span>
                       </button>
                     );
                   })}
@@ -486,26 +486,26 @@ export function CardModal({
             )}
 
             {card.flavour && (
-              <blockquote className="border-l-2 border-amber-500/40 pl-3 text-xs italic leading-relaxed text-slate-400">
+              <blockquote className="border-l-2 border-amber-500/40 pl-3 text-xs italic leading-relaxed text-[#A1A1AA]">
                 “{card.flavour}”
               </blockquote>
             )}
 
             {card.printings.length > 0 && (
-              <div className="text-xs text-slate-400">
-                <span className="font-semibold text-slate-300">Apariciones: </span>
+              <div className="text-xs text-[#A1A1AA]">
+                <span className="font-semibold text-[#D4D4D8]">Apariciones: </span>
                 {card.printings.join(" · ")}
               </div>
             )}
 
             {onSaveFeedback && onClearFeedback && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+              <div className="rounded-lg border border-[#23232A] bg-[#0B0B0D]/80 p-3.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
                     <MessageSquare className="h-3.5 w-3.5" />
                     Feedback y Notas de esta Carta
                   </h3>
-                  <span className="text-[10px] text-slate-500">Se guarda en BD</span>
+                  <span className="text-[10px] text-[#71717A]">Se guarda en BD</span>
                 </div>
                 <ComboFeedbackControls
                   key={card.id}
@@ -523,10 +523,10 @@ export function CardModal({
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
+          <div className="flex items-center justify-between border-t border-[#23232A] pt-3 text-xs text-[#A1A1AA]">
             <span>
               Límite en {getFormatLabel(format)}:{" "}
-              <strong className="text-slate-200">
+              <strong className="text-[#F4F4F6]">
                 {maxAllowed === 0
                   ? "Prohibida (0)"
                   : maxAllowed >= 50
@@ -534,7 +534,7 @@ export function CardModal({
                     : `${maxAllowed} copia(s)`}
               </strong>
             </span>
-            <span className="font-mono text-[11px] text-slate-500">{card.sourceTag}</span>
+            <span className="font-mono text-[11px] text-[#71717A]">{card.sourceTag}</span>
           </div>
         </div>
       </div>

@@ -82,7 +82,7 @@ export function ComboFeedbackControls({
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
             verdict === "good"
               ? "border-emerald-400/70 bg-emerald-500/20 text-emerald-200"
-              : "border-slate-700 bg-slate-900 text-slate-400 hover:border-emerald-500/50 hover:text-emerald-300"
+              : "border-[#34343E] bg-[#121215] text-[#A1A1AA] hover:border-emerald-500/50 hover:text-emerald-300"
           }`}
         >
           <ThumbsUp className="h-3 w-3" />
@@ -97,7 +97,7 @@ export function ComboFeedbackControls({
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
             verdict === "bad"
               ? "border-rose-400/70 bg-rose-500/20 text-rose-200"
-              : "border-slate-700 bg-slate-900 text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
+              : "border-[#34343E] bg-[#121215] text-[#A1A1AA] hover:border-rose-500/50 hover:text-rose-300"
           }`}
         >
           <ThumbsDown className="h-3 w-3" />
@@ -115,7 +115,7 @@ export function ComboFeedbackControls({
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition disabled:opacity-50 ${
             existing?.note || verdict === "note"
               ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-              : "border-slate-700 bg-slate-900/80 text-slate-400 hover:border-amber-500/40 hover:text-amber-200"
+              : "border-[#34343E] bg-[#121215]/80 text-[#A1A1AA] hover:border-amber-500/40 hover:text-amber-200"
           }`}
         >
           <MessageSquare className="h-3 w-3" />
@@ -132,7 +132,7 @@ export function ComboFeedbackControls({
               onClear();
             }}
             title="Borrar feedback y nota guardados"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-500 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md border border-[#23232A] bg-[#0B0B0D]/70 px-1.5 py-0.5 text-[10px] text-[#71717A] transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -152,13 +152,13 @@ export function ComboFeedbackControls({
               }
             }}
             placeholder={verdict === "bad" ? badPlaceholder : notePlaceholder}
-            className="h-7 flex-1 rounded-md border border-slate-700 bg-slate-950 px-2 text-[11px] text-slate-200 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+            className="h-7 flex-1 rounded-md border border-[#34343E] bg-[#0B0B0D] px-2 text-[11px] text-[#F4F4F6] placeholder:text-[#71717A] focus:border-amber-500 focus:outline-none"
           />
           <button
             type="button"
             disabled={busy}
             onClick={handleSaveNote}
-            className="inline-flex h-7 items-center gap-1 rounded-md bg-slate-800 px-2 text-[11px] font-semibold text-amber-300 transition hover:bg-slate-700 disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-[#19191E] px-2 text-[11px] font-semibold text-amber-300 transition hover:bg-[#222228] disabled:opacity-50"
           >
             <Check className="h-3 w-3" />
             {savedPing ? "Listo" : "Guardar"}

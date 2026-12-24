@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Copy, Loader2, RotateCcw, X } from "lucide-r
 import { useEffect, useMemo, useState } from "react";
 import { mylApi } from "../api/mylApi";
 import type { CardDTO, DeckCardEntry, DeckCoverageResult } from "../types/myl";
+import { useCardPreview } from "./shared/CardHoverPreview";
 
 interface DeckMissingModalProps {
   open: boolean;
@@ -59,6 +60,7 @@ export function DeckMissingModal({
   const [error, setError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
+  const { scheduleHoverPreview, clearHoverPreview } = useCardPreview();
 
   const entriesSignature = useMemo(
     () =>
@@ -233,7 +235,14 @@ export function DeckMissingModal({
                       <li key={item.card.id}>
                         <button
                           type="button"
-                          onClick={() => onInspectCard(item.card)}
+                          onClick={() => {
+                            clearHoverPreview();
+                            onInspectCard(item.card);
+                          }}
+                          onMouseEnter={(e) => scheduleHoverPreview(item.card, e.currentTarget)}
+                          onMouseLeave={clearHoverPreview}
+                          onFocus={(e) => scheduleHoverPreview(item.card, e.currentTarget)}
+                          onBlur={clearHoverPreview}
                           title={`Inspeccionar ${item.card.name}`}
                           className={`flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left transition-colors duration-150 hover:bg-[#19191E] ${FOCUS_CLASSES}`}
                         >

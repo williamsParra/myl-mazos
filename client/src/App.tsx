@@ -41,6 +41,8 @@ const InventoryView = lazy(() =>
     default: m.InventoryView,
   })),
 );
+import { CardPreviewProvider } from "./components/shared/CardHoverPreview";
+import type { CardSearchScope } from "./utils/cardSearch";
 import {
   CardSearchFilterBar,
   type CardSearchFiltersState,
@@ -80,6 +82,7 @@ export function App() {
 
   // Filtros de búsqueda
   const [searchInput, setSearchInput] = useState("");
+  const [searchIn, setSearchIn] = useState<CardSearchScope>("all");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [editionFilter, setEditionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -251,6 +254,7 @@ export function App() {
         const result = await mylApi.getCards(
           {
             q: debouncedQuery || undefined,
+            searchIn: searchIn !== "all" ? searchIn : undefined,
             edition: editionFilter || undefined,
             type: typeFilter || undefined,
             race: raceFilter || undefined,
@@ -295,6 +299,7 @@ export function App() {
       page,
       raceFilter,
       roleFilter,
+      searchIn,
       showToast,
       sortFilter,
       subtypeFilter,
@@ -649,6 +654,7 @@ export function App() {
 
   const clearFilters = () => {
     setSearchInput("");
+    setSearchIn("all");
     setDebouncedQuery("");
     setEditionFilter("");
     setTypeFilter("");
@@ -677,7 +683,11 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0B0B0D] text-[#F4F4F6]">
+    <CardPreviewProvider
+      deckQuantities={deckQuantities}
+      inventoryQuantities={inventoryQuantities}
+    >
+      <div className="min-h-screen bg-[#0B0B0D] text-[#F4F4F6]">
       {/* Header minimalista */}
       <header className="sticky top-0 z-30 border-b border-[#23232A] bg-[#121215]">
         <div className="flex h-14 items-center justify-between gap-3 px-4">
@@ -727,8 +737,8 @@ export function App() {
           <div
             className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium shadow-2xl ${
               toast.kind === "ok"
-                ? "border-emerald-500/40 bg-slate-900 text-emerald-300"
-                : "border-rose-500/40 bg-slate-900 text-rose-300"
+                ? "border-[#22C55E]/40 bg-[#121215] text-[#22C55E]"
+                : "border-[#EF4444]/40 bg-[#121215] text-[#EF4444]"
             }`}
           >
             <Sparkles className="h-4 w-4 shrink-0" />
@@ -812,6 +822,7 @@ export function App() {
                 loading={loadingInventory}
                 error={inventoryError}
                 meta={meta}
+                deckQuantities={deckQuantities}
                 onRetry={() => void loadInventory()}
                 onUpsertItem={handleUpsertInventoryItem}
                 onDeleteItem={handleDeleteInventoryItem}
@@ -832,10 +843,10 @@ export function App() {
                   setEditionFilter("");
                   setPage(1);
                 }}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                   editionFilter === ""
-                    ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
-                    : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                    ? "border-[#E5A93B]/60 bg-[#E5A93B]/15 text-[#E5A93B]"
+                    : "border-[#23232A] bg-[#121215] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
                 }`}
               >
                 Todo Primer Bloque ({meta.editions.reduce((s, e) => s + e.cardCount, 0)})
@@ -851,10 +862,10 @@ export function App() {
                     }
                     setPage(1);
                   }}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                     editionFilter === ed.slug
-                      ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
-                      : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                      ? "border-[#E5A93B]/60 bg-[#E5A93B]/15 text-[#E5A93B]"
+                      : "border-[#23232A] bg-[#121215] text-[#A1A1AA] hover:border-[#34343E] hover:text-[#F4F4F6]"
                   }`}
                 >
                   {ed.title} <span className="tabular-nums opacity-75">({ed.cardCount})</span>
@@ -868,6 +879,7 @@ export function App() {
             meta={meta}
             filters={{
               q: searchInput,
+              searchIn,
               edition: editionFilter,
               type: typeFilter,
               race: raceFilter,
@@ -882,6 +894,7 @@ export function App() {
             }}
             onChange={(patch: Partial<CardSearchFiltersState>) => {
               if (patch.q !== undefined) setSearchInput(patch.q);
+              if (patch.searchIn !== undefined) setSearchIn(patch.searchIn);
               if (patch.edition !== undefined) setEditionFilter(patch.edition);
               if (patch.type !== undefined) setTypeFilter(patch.type);
               if (patch.race !== undefined) setRaceFilter(patch.race);
@@ -909,9 +922,13 @@ export function App() {
             loading={loadingCards}
             format={format}
             deckQuantities={deckQuantities}
+            inventoryQuantities={inventoryQuantities}
             cardFeedbackMap={cardFeedbackMap}
+            searchQuery={debouncedQuery}
+            searchIn={searchIn}
             onAdd={handleAddCard}
             onRemove={handleRemoveCard}
+            onAdjustInventory={(c, d) => void handleAdjustInventoryQuick(c, d)}
             onInspect={setInspectedCard}
           />
 
@@ -922,20 +939,20 @@ export function App() {
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md border border-[#23232A] bg-[#121215] px-3 py-1.5 text-xs font-medium text-[#F4F4F6] transition-colors duration-150 hover:border-[#E5A93B]/60 hover:text-[#E5A93B] disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
                 Anterior
               </button>
-              <span className="text-xs tabular-nums text-slate-400">
-                Página <strong className="text-slate-200">{page}</strong> de{" "}
-                <strong className="text-slate-200">{totalPages}</strong>
+              <span className="font-mono text-xs tabular-nums text-[#71717A]">
+                Página <strong className="text-[#F4F4F6]">{page}</strong> de{" "}
+                <strong className="text-[#F4F4F6]">{totalPages}</strong>
               </span>
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/40 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md border border-[#23232A] bg-[#121215] px-3 py-1.5 text-xs font-medium text-[#F4F4F6] transition-colors duration-150 hover:border-[#E5A93B]/60 hover:text-[#E5A93B] disabled:opacity-40"
               >
                 Siguiente
                 <ChevronRight className="h-4 w-4" />
@@ -1062,6 +1079,7 @@ export function App() {
         onClose={() => setIoModalMode(null)}
         onImport={handleImportText}
       />
-    </div>
+      </div>
+    </CardPreviewProvider>
   );
 }

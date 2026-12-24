@@ -1,6 +1,10 @@
 import { pool } from "../db/pool.js";
-import { normalizeCardName } from "../domain/cardClassifier.js";
 import { computeCardPowerScore } from "../domain/cardPowerScore.js";
+import {
+  buildCardSearchOrderSql,
+  buildCardSearchSql,
+  type CardSearchScope,
+} from "../domain/cardSearchQuery.js";
 import { resolveCardSemanticsWithCache } from "../domain/cardSemanticsCache.js";
 import { SEMANTICS_SCHEMA_VERSION } from "../domain/cardSemanticsParser.js";
 import type {
@@ -16,12 +20,9 @@ import type {
   LookupItem,
 } from "../types/domain.js";
 
-function escapeLikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
 export interface CardQueryFilters {
   q?: string;
+  searchIn?: CardSearchScope;
   edition?: string;
   type?: string;
   race?: string;
@@ -35,6 +36,7 @@ export interface CardQueryFilters {
   banStatus?: BanStatus;
   hideBanned?: boolean;
   onlyReworks?: boolean;
+  inInventory?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -322,15 +324,17 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
     return `$${params.length}`;
   };
 
-  let nameRankParam: string | null = null;
+  const rawSearchQ = filters.q?.trim() ?? "";
 
-  if (filters.q && filters.q.trim().length > 0) {
-    const rawTrimmed = filters.q.trim();
-    const normQuery = normalizeCardName(rawTrimmed);
-    const normPattern = `%${escapeLikePattern(normQuery)}%`;
-    const pNorm = pushParam(normPattern);
-    nameRankParam = pNorm;
-    conditions.push(`c.search_text ILIKE ${pNorm} ESCAPE '\\'`);
+  if (rawSearchQ.length > 0) {
+    const whereSql = buildCardSearchSql({
+      q: rawSearchQ,
+      searchIn: filters.searchIn,
+      pushParam,
+    });
+    if (whereSql) {
+      conditions.push(whereSql);
+    }
   }
 
   if (filters.edition) {
@@ -381,6 +385,12 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
     conditions.push(`c.is_rework = TRUE`);
   }
 
+  if (filters.inInventory) {
+    conditions.push(
+      `EXISTS (SELECT 1 FROM inventory_items ii WHERE ii.card_id = c.id AND ii.owned_qty > 0)`,
+    );
+  }
+
   if (filters.cost !== undefined && filters.cost !== "") {
     if (filters.cost === "6+") {
       conditions.push("c.cost >= 6");
@@ -423,12 +433,16 @@ export async function queryCards(filters: CardQueryFilters): Promise<CardsPage> 
   const countRes = await pool.query<{ total: string }>(countSql, params);
   const total = Number.parseInt(countRes.rows[0]?.total ?? "0", 10);
 
+  const relevanceOrder = rawSearchQ
+    ? buildCardSearchOrderSql({
+        q: rawSearchQ,
+        searchIn: filters.searchIn,
+        pushParam,
+      })
+    : "";
+
   const limitParam = pushParam(pageSize);
   const offsetParam = pushParam(offset);
-
-  const relevanceOrder = nameRankParam
-    ? `CASE WHEN c.normalized_name ILIKE ${nameRankParam} ESCAPE '\\' THEN 0 ELSE 1 END ASC,`
-    : "";
 
   const sortOrder =
     filters.sort === "power_desc"

@@ -56,6 +56,7 @@ const keywordTagSchema = z.enum([
 
 const cardQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
+  searchIn: z.enum(["all", "name", "ability"]).optional(),
   edition: z.string().trim().max(80).optional(),
   type: z.string().trim().max(40).optional(),
   race: z.string().trim().max(40).optional(),
@@ -77,6 +78,7 @@ const cardQuerySchema = z.object({
   banStatus: z.enum(["legal", "banned", "limited-1", "limited-2", "special-6"]).optional(),
   hideBanned: booleanQuerySchema,
   onlyReworks: booleanQuerySchema,
+  inInventory: booleanQuerySchema,
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

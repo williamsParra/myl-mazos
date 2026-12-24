@@ -24,7 +24,7 @@ function CardChips({
   onSelectCardById: (cardId: number) => void;
 }) {
   if (cards.length === 0) {
-    return <span className="text-[11px] italic text-slate-500">Ninguna carta en esta categoría.</span>;
+    return <span className="text-[11px] italic text-[#71717A]">Ninguna carta en esta categoría.</span>;
   }
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -33,7 +33,7 @@ function CardChips({
           key={c.cardId}
           type="button"
           onClick={() => onSelectCardById(c.cardId)}
-          className="rounded-md border border-[#34343E] bg-[#121215] px-2 py-0.5 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
+          className="rounded-md border border-[#34343E] bg-[#121215] px-2 py-0.5 text-[11px] text-[#F4F4F6] transition hover:border-amber-400/60 hover:text-amber-200"
         >
           {c.quantity}× {c.name}
           {c.cost !== null ? ` (${c.cost})` : ""}
@@ -64,26 +64,26 @@ function MetricRow({
       >
         <div className="flex items-center gap-2 min-w-0">
           {open ? (
-            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
           ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#A1A1AA]" />
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-slate-100">{metric.label}</span>
+              <span className="text-sm font-semibold text-[#F4F4F6]">{metric.label}</span>
               {extraBadges}
             </div>
-            <p className="truncate text-[11px] text-slate-400">{metric.description}</p>
+            <p className="truncate text-[11px] text-[#A1A1AA]">{metric.description}</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-right">
           <div>
-            <div className="text-base font-bold text-slate-100">{metric.copies}</div>
-            <div className="text-[10px] text-slate-400">{metric.pctOfDeck}% mazo</div>
+            <div className="text-base font-bold text-[#F4F4F6]">{metric.copies}</div>
+            <div className="text-[10px] text-[#A1A1AA]">{metric.pctOfDeck}% mazo</div>
           </div>
           <div className="w-20">
             <div className="text-xs font-semibold text-amber-300">{pct(metric.pInOpeningHand)}</div>
-            <div className="text-[10px] text-slate-400">mano de 8</div>
+            <div className="text-[10px] text-[#A1A1AA]">mano de 8</div>
           </div>
         </div>
       </button>
@@ -125,7 +125,7 @@ export function CompositionInteractionTab({
       {/* Desglose por Tipo de Carta + Base de Oros */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             <Layers className="h-3.5 w-3.5 text-amber-400" />
             Distribución por Tipo de Carta
           </div>
@@ -133,8 +133,8 @@ export function CompositionInteractionTab({
             {composition.byType.map((t) => (
               <div key={t.key} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-200">{t.label}</span>
-                  <span className="font-mono text-slate-300">
+                  <span className="font-medium text-[#F4F4F6]">{t.label}</span>
+                  <span className="font-mono text-[#D4D4D8]">
                     <strong>{t.copies}</strong> ({t.pctOfDeck}%) · mano 8:{" "}
                     <span className="text-amber-300">{pct(t.pInOpeningHand)}</span>
                   </span>
@@ -151,22 +151,22 @@ export function CompositionInteractionTab({
         </div>
 
         <div className="rounded-lg border border-[#23232A] bg-[#121215] p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             <Zap className="h-3.5 w-3.5 text-amber-400" />
             Auditoría de Base de Oros ({composition.gold.total})
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
               <div className="text-lg font-bold text-amber-300">{composition.gold.oroInicial}</div>
-              <div className="text-[11px] text-slate-400">Oro Inicial</div>
+              <div className="text-[11px] text-[#A1A1AA]">Oro Inicial</div>
             </div>
             <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
-              <div className="text-lg font-bold text-slate-100">{composition.gold.basic}</div>
-              <div className="text-[11px] text-slate-400">Básicos</div>
+              <div className="text-lg font-bold text-[#F4F4F6]">{composition.gold.basic}</div>
+              <div className="text-[11px] text-[#A1A1AA]">Básicos</div>
             </div>
             <div className="rounded-md border border-[#23232A] bg-[#0B0B0D] p-2.5">
               <div className="text-lg font-bold text-cyan-300">{composition.gold.withAbility}</div>
-              <div className="text-[11px] text-slate-400">Con habilidad</div>
+              <div className="text-[11px] text-[#A1A1AA]">Con habilidad</div>
             </div>
           </div>
 
@@ -196,12 +196,12 @@ export function CompositionInteractionTab({
 
       {/* Filtro rápido */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
           <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
           Interacción Real al Oponente ({composition.totalRemovalCopies} removal ·{" "}
           {pct(composition.responseShare)} en respuesta)
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#D4D4D8]">
           <input
             type="checkbox"
             checked={onlyNonZero}
@@ -222,7 +222,7 @@ export function CompositionInteractionTab({
                   ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
                   : spd === "vigilia"
                     ? "border-sky-500/35 bg-sky-500/15 text-sky-200"
-                    : "border-slate-600 bg-[#222228] text-slate-300"
+                    : "border-[#34343E] bg-[#222228] text-[#D4D4D8]"
               }`}
             >
               {spd}: {count}
@@ -242,7 +242,7 @@ export function CompositionInteractionTab({
       {/* Ventaja de cartas + Proactivo */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             Ventaja de Cartas y Recursos
           </h4>
           {advantageList.map((m) => (
@@ -251,7 +251,7 @@ export function CompositionInteractionTab({
         </div>
 
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
             Presión Proactiva y Defensa
           </h4>
           {proactiveList.map((m) => (
@@ -262,10 +262,10 @@ export function CompositionInteractionTab({
 
       {composition.unclassified.length > 0 && (
         <div className="rounded-md border border-[#23232A] bg-[#121215] p-3">
-          <div className="text-xs font-semibold text-slate-300">
+          <div className="text-xs font-semibold text-[#D4D4D8]">
             Cartas sin rol táctico clasificado ({composition.unclassified.length})
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
             Útil para auditar cartas vanilla o textos muy específicos.
           </p>
           <div className="mt-2">

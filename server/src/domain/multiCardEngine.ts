@@ -1,4 +1,8 @@
-import { ensureCardSemantics, evaluateCardPair } from "./synergyEngine.js";
+import {
+  ensureCardSemantics,
+  evaluateCardPair,
+  getEffectivePowerScore,
+} from "./synergyEngine.js";
 import type {
   CardDTO,
   CardSemantics,
@@ -72,6 +76,8 @@ function collectEdgesForAnchor(
   const edges: EvaluatedEdge[] = [];
   for (const item of pool) {
     if (item.card.id === anchor.id) continue;
+    // En piezas sugeridas del catálogo (no presentes en el mazo), filtrar challa de bajo poder
+    if (!item.inDeck && getEffectivePowerScore(item.card, item.sem) < 48) continue;
     const ev = evaluateCardPair(anchor, anchorSem, item.card, item.sem);
     if (!ev) continue;
     edges.push({
@@ -611,8 +617,9 @@ export function exploreEnginesForCard(
   const rawEngines = buildEnginesAroundAnchor(sourceCard, sourceSem, true, sourceEdges);
 
   // 2. Motores donde uno de los mejores partners de sourceCard es el Núcleo y sourceCard forma parte del paquete
-  // (ej. abrir Orium o Draco Águila descubre el Motor Nathair-Teine completo!)
-  const topPartners = sourceEdges.slice(0, 6);
+  // (ej. abrir Orium o Draco Águila descubre el Motor Nathair-Teine completo).
+  // Exigimos conexión fuerte (>= 52) para no arrastrar motores ajenos cuando sourceCard solo tiene una relación tangencial.
+  const topPartners = sourceEdges.filter((e) => e.score >= 52).slice(0, 5);
   for (const tp of topPartners) {
     const partnerEdges = collectEdgesForAnchor(tp.partner, tp.partnerSem, fullPool);
     const partnerEngines = buildEnginesAroundAnchor(tp.partner, tp.partnerSem, false, partnerEdges);

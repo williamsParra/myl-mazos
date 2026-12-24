@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ArrowUpDown,
   Copy,
   Loader2,
   Minus,
@@ -7,6 +8,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +21,7 @@ import type {
   InventorySummaryDTO,
 } from "../types/myl";
 import { CardHoverPreview, useCardHoverPreview } from "./shared/CardHoverPreview";
+import { matchesCardLocally } from "../utils/cardSearch";
 import { formatClp } from "../utils/format";
 
 interface InventoryUpsertPayload {
@@ -36,6 +39,7 @@ interface InventoryViewProps {
   loading: boolean;
   error: string | null;
   meta: CatalogMetaResponse | null;
+  deckQuantities?: Map<number, number>;
   onRetry: () => void;
   onUpsertItem: (cardId: number, payload: InventoryUpsertPayload) => Promise<void>;
   onDeleteItem: (cardId: number) => Promise<void>;
@@ -54,6 +58,7 @@ interface QuantityControlProps {
 
 interface InventoryRowProps {
   item: InventoryItemDTO;
+  inActiveDeckQty: number;
   busy: boolean;
   onSave: (patch: Partial<InventoryUpsertPayload>) => Promise<void>;
   onDelete: () => Promise<void>;
@@ -63,6 +68,8 @@ interface InventoryRowProps {
   scheduleHoverPreview: (card: CardDTO, targetEl: HTMLElement) => void;
   clearHoverPreview: () => void;
 }
+
+type InventorySortKey = "name_asc" | "owned_desc" | "sale_desc" | "price_desc" | "edition_asc";
 
 const CONDITIONS: CardCondition[] = ["NM", "LP", "MP", "HP"];
 const MAX_QUANTITY = 999;
@@ -112,6 +119,7 @@ function QuantityControl({
 
 function InventoryRow({
   item,
+  inActiveDeckQty,
   busy,
   onSave,
   onDelete,
@@ -189,11 +197,21 @@ function InventoryRow({
             )}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-[#F4F4F6]">
-              {card.name}
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-[#F4F4F6]">
+                {card.name}
+              </span>
+              {inActiveDeckQty > 0 && (
+                <span
+                  title={`Usando ${inActiveDeckQty} ${inActiveDeckQty === 1 ? "copia" : "copias"} en tu mazo activo`}
+                  className="shrink-0 rounded border border-[#E5A93B]/40 bg-[#E5A93B]/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tabular-nums text-[#E5A93B]"
+                >
+                  En mazo: {inActiveDeckQty}
+                </span>
+              )}
             </span>
             <span className="mt-0.5 block truncate text-[10px] text-[#71717A]">
-              {card.editionTitle}
+              {card.typeName} · {card.editionTitle}
             </span>
           </span>
         </button>
@@ -335,6 +353,7 @@ export function InventoryView({
   loading,
   error,
   meta,
+  deckQuantities,
   onRetry,
   onUpsertItem,
   onDeleteItem,
@@ -346,6 +365,9 @@ export function InventoryView({
   const busyCardsRef = useRef(new Set<number>());
   const [busyCardIds, setBusyCardIds] = useState<Set<number>>(() => new Set());
   const [exporting, setExporting] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkImporting, setBulkImporting] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogResults, setCatalogResults] = useState<CardDTO[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -353,7 +375,9 @@ export function InventoryView({
   const [inventoryQuery, setInventoryQuery] = useState("");
   const [saleFilter, setSaleFilter] = useState<"all" | "sale">("all");
   const [editionFilter, setEditionFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [conditionFilter, setConditionFilter] = useState<"" | CardCondition>("");
+  const [sortBy, setSortBy] = useState<InventorySortKey>("name_asc");
   const { hoverPreview, scheduleHoverPreview, clearHoverPreview } = useCardHoverPreview();
 
   const itemsById = useMemo(
@@ -362,18 +386,34 @@ export function InventoryView({
   );
 
   const filteredItems = useMemo(() => {
-    const query = inventoryQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (query) {
-        const searchable = `${item.card.name} ${item.card.editionTitle} ${item.note}`.toLowerCase();
-        if (!searchable.includes(query)) return false;
+    const query = inventoryQuery.trim();
+    const list = items.filter((item) => {
+      if (query && !matchesCardLocally(item.card, query, item.note)) {
+        return false;
       }
       if (saleFilter === "sale" && item.forSaleQty <= 0) return false;
       if (editionFilter && item.card.editionSlug !== editionFilter) return false;
+      if (typeFilter && item.card.typeSlug !== typeFilter) return false;
       if (conditionFilter && item.condition !== conditionFilter) return false;
       return true;
     });
-  }, [conditionFilter, editionFilter, inventoryQuery, items, saleFilter]);
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case "owned_desc":
+          return b.ownedQty - a.ownedQty || a.card.name.localeCompare(b.card.name);
+        case "sale_desc":
+          return b.forSaleQty - a.forSaleQty || (b.unitPriceClp ?? -1) - (a.unitPriceClp ?? -1);
+        case "price_desc":
+          return (b.unitPriceClp ?? -1) - (a.unitPriceClp ?? -1) || a.card.name.localeCompare(b.card.name);
+        case "edition_asc":
+          return a.card.editionTitle.localeCompare(b.card.editionTitle) || a.card.name.localeCompare(b.card.name);
+        case "name_asc":
+        default:
+          return a.card.name.localeCompare(b.card.name);
+      }
+    });
+  }, [conditionFilter, editionFilter, inventoryQuery, items, saleFilter, sortBy, typeFilter]);
 
   useEffect(() => {
     const query = catalogQuery.trim();
@@ -505,7 +545,51 @@ export function InventoryView({
     setInventoryQuery("");
     setSaleFilter("all");
     setEditionFilter("");
+    setTypeFilter("");
     setConditionFilter("");
+    setSortBy("name_asc");
+  }
+
+  async function handleBulkImport() {
+    const raw = bulkText.trim();
+    if (!raw || bulkImporting) return;
+    setBulkImporting(true);
+    try {
+      const parsed = await mylApi.importDeckText(raw);
+      if (parsed.matched.length === 0) {
+        onNotify("error", "No se reconoció ninguna carta válida en el texto.");
+        return;
+      }
+
+      let addedCopies = 0;
+      for (const entry of parsed.matched) {
+        const existing = itemsById.get(entry.card.id);
+        const nextOwned = Math.min(MAX_QUANTITY, (existing?.ownedQty ?? 0) + entry.quantity);
+        addedCopies += entry.quantity;
+        await onUpsertItem(entry.card.id, {
+          ownedQty: nextOwned,
+          forSaleQty: existing?.forSaleQty ?? 0,
+          unitPriceClp: existing?.unitPriceClp ?? null,
+          condition: existing?.condition ?? "NM",
+          note: existing?.note ?? "",
+          variantId: existing?.variantId ?? null,
+        });
+      }
+
+      const missingCount = parsed.unmatched.length;
+      setBulkText("");
+      setBulkOpen(false);
+      onNotify(
+        "ok",
+        `Se sumaron ${addedCopies} copias (${parsed.matched.length} cartas)${
+          missingCount > 0 ? ` · ${missingCount} líneas no reconocidas.` : "."
+        }`,
+      );
+    } catch (importErr) {
+      onNotify("error", errorMessage(importErr, "No se pudo importar la lista al inventario."));
+    } finally {
+      setBulkImporting(false);
+    }
   }
 
   const kpis = [
@@ -521,20 +605,72 @@ export function InventoryView({
         <header className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-lg font-bold text-[#F4F4F6]">Inventario</h1>
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={() => void copySaleList()}
-              className={`${PRIMARY_BUTTON_CLASSES} h-10 sm:h-9`}
-            >
-              {exporting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
-              {exporting ? "Copiando…" : "Copiar lista de venta"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkOpen((prev) => !prev)}
+                className={`${SECONDARY_BUTTON_CLASSES} h-10 px-3 text-[#F4F4F6] sm:h-9`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {bulkOpen ? "Cerrar carga masiva" : "Importar lista"}
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void copySaleList()}
+                className={`${PRIMARY_BUTTON_CLASSES} h-10 sm:h-9`}
+              >
+                {exporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {exporting ? "Copiando…" : "Copiar lista de venta"}
+              </button>
+            </div>
           </div>
+
+          {bulkOpen && (
+            <div className="rounded-lg border border-[#34343E] bg-[#121215] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="bulk-inventory-text" className="text-xs font-semibold text-[#F4F4F6]">
+                  Carga rápida por texto (suma al stock actual)
+                </label>
+                <span className="font-mono text-[10px] text-[#71717A]">
+                  Formato: 3x Espada Larga / 2 Dragón Dorado
+                </span>
+              </div>
+              <textarea
+                id="bulk-inventory-text"
+                rows={4}
+                value={bulkText}
+                onChange={(event) => setBulkText(event.target.value)}
+                placeholder={"3x Espada Larga\n2 Dragón Dorado\n1 Sir Lancelot"}
+                className={`${INPUT_CLASSES} mt-2 w-full p-2.5 font-mono text-xs`}
+              />
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkOpen(false);
+                    setBulkText("");
+                  }}
+                  className={`${SECONDARY_BUTTON_CLASSES} h-8 px-3`}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkImporting || !bulkText.trim()}
+                  onClick={() => void handleBulkImport()}
+                  className={`${PRIMARY_BUTTON_CLASSES} h-8`}
+                >
+                  {bulkImporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  {bulkImporting ? "Importando…" : "Sumar al inventario"}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#23232A] bg-[#121215] sm:grid-cols-4">
             {kpis.map((kpi, index) => (
@@ -672,8 +808,8 @@ export function InventoryView({
               type="search"
               value={inventoryQuery}
               onChange={(event) => setInventoryQuery(event.target.value)}
-              placeholder="Buscar en mi inventario…"
-              aria-label="Buscar en mi inventario"
+              placeholder="Buscar en mi inventario por nombre o habilidad…"
+              aria-label="Buscar en mi inventario por nombre o habilidad"
               className={`${INPUT_CLASSES} h-10 w-full pl-8 sm:h-8`}
             />
           </div>
@@ -703,7 +839,7 @@ export function InventoryView({
             value={editionFilter}
             onChange={(event) => setEditionFilter(event.target.value)}
             aria-label="Filtrar inventario por edición"
-            className={`${INPUT_CLASSES} h-10 min-w-44 px-2 sm:h-8`}
+            className={`${INPUT_CLASSES} h-10 min-w-40 px-2 sm:h-8`}
           >
             <option value="">Todas las ediciones</option>
             {meta?.editions.map((edition) => (
@@ -713,10 +849,23 @@ export function InventoryView({
             ))}
           </select>
           <select
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+            aria-label="Filtrar inventario por tipo"
+            className={`${INPUT_CLASSES} h-10 min-w-36 px-2 sm:h-8`}
+          >
+            <option value="">Todos los tipos</option>
+            {meta?.types.map((type) => (
+              <option key={type.slug} value={type.slug}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+          <select
             value={conditionFilter}
             onChange={(event) => setConditionFilter(event.target.value as "" | CardCondition)}
             aria-label="Filtrar inventario por condición"
-            className={`${INPUT_CLASSES} h-10 min-w-40 px-2 font-mono sm:h-8`}
+            className={`${INPUT_CLASSES} h-10 min-w-36 px-2 font-mono sm:h-8`}
           >
             <option value="">Todas las condiciones</option>
             {CONDITIONS.map((condition) => (
@@ -725,6 +874,21 @@ export function InventoryView({
               </option>
             ))}
           </select>
+          <div className="inline-flex items-center gap-1.5">
+            <ArrowUpDown className="h-3.5 w-3.5 text-[#71717A]" />
+            <select
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as InventorySortKey)}
+              aria-label="Ordenar inventario"
+              className={`${INPUT_CLASSES} h-10 min-w-36 px-2 sm:h-8`}
+            >
+              <option value="name_asc">Nombre (A–Z)</option>
+              <option value="owned_desc">Mayor stock</option>
+              <option value="sale_desc">Más en venta</option>
+              <option value="price_desc">Mayor precio CLP</option>
+              <option value="edition_asc">Edición (A–Z)</option>
+            </select>
+          </div>
           {!loading && !error && items.length > 0 && (
             <span className="ml-auto whitespace-nowrap font-mono text-[10px] tabular-nums text-[#71717A]">
               {filteredItems.length} de {items.length}
@@ -789,6 +953,7 @@ export function InventoryView({
                     <InventoryRow
                       key={item.cardId}
                       item={item}
+                      inActiveDeckQty={deckQuantities?.get(item.cardId) ?? 0}
                       busy={busyCardIds.has(item.cardId)}
                       onSave={(patch) => saveItem(item, patch)}
                       onDelete={() => deleteItem(item)}
